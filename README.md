@@ -5,7 +5,7 @@ A tower management game. Fill the Tribune Tower, the John Hancock Center or the 
 ## Put it on GitHub Pages
 
 1. On GitHub, create a public repository, for example `chicago-tower`.
-2. Upload `index.html`, `css` and `js` to it (Add file, then Upload files).
+2. Upload `index.html`, `share-card.png`, `css` and `js` to it (Add file, then Upload files).
 3. Open Settings, then Pages. Under "Build and deployment", choose "Deploy from a branch", then `main` and `/ (root)`. Save.
 4. After a minute or two the game is at `https://dlynch93.github.io/chicago-tower/`.
 
@@ -19,12 +19,16 @@ Iframes need a Core, Plus or Advanced plan (some older plans also work). They do
 ```html
 <iframe src="https://dlynch93.github.io/chicago-tower/" title="Chicago Tower game"
   style="display:block;width:100%;height:85vh;min-height:560px;border:0"
-  allow="fullscreen" allowfullscreen></iframe>
+  allow="fullscreen; autoplay; clipboard-write; web-share" allowfullscreen></iframe>
 ```
 
 Use a full-width section so the game has room. On the Basic plan, link a button to the GitHub Pages address instead.
 
 Progress is saved in each visitor's browser. Some privacy settings block saving inside an embedded page; the game says so and offers to open in its own tab.
+
+## Share card
+
+`share-card.png` is the picture social sites show for the game's link. To redraw it after changing the home screen, run a local server and open `tests/share-card.html`, then save the image. After changing any CSS or JS file, raise the `?v=` number in `index.html` so returning players get the new files together.
 
 ## Change the balance
 

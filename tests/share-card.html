@@ -1,0 +1,14 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Share card</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@900&display=swap">
+<body style="margin:0;background:#222"><canvas id="out" width="1200" height="630"></canvas>
+<script src="../js/data.js"></script><script src="../js/sim.js"></script><script src="../js/art.js"></script><script src="../js/title.js"></script>
+<script>
+// the home screen poster at 1200 by 630, with the towers moved right to give the logo room
+window.ready = document.fonts.load('900 40px "Big Shoulders Display"').then(() => {
+  const small = document.createElement('canvas'), t = new CT.Title(small), out = document.getElementById('out'), x = out.getContext('2d');
+  t.layout({ w: 1200, h: 630, card: 0, logo: 318, cx: [0.565, 0.725, 0.895] }); t.draw(9.2, 'sears');
+  x.imageSmoothingEnabled = false; x.drawImage(small, 0, 0, 1200, 630);
+  x.font = '900 40px "Big Shoulders Display", Impact, sans-serif'; x.lineJoin = 'round'; x.lineWidth = 12; x.strokeStyle = '#120d1f'; x.fillStyle = '#fff6dc';
+  ['CAN YOU KEEP A LANDMARK', 'OUT OF FORECLOSURE?'].forEach((s, i) => { x.strokeText(s, 48, 484 + i * 46); x.fillText(s, 48, 484 + i * 46); });
+});
+</script></body></html>

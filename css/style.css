@@ -137,3 +137,11 @@ button:not(.plain):not(.unit):not([role=radio]):active:not(:disabled){box-shadow
 @media (max-width:760px){.head p{margin:0 auto;text-align:center}}
 .snd{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;border:1px solid var(--line);padding:8px 12px 10px;margin:0}.snd legend{color:var(--soft);font-size:14px;padding:0 5px}.snd label{display:flex;align-items:center;gap:7px;cursor:pointer}.snd input{accent-color:var(--blue)}.snd [type=checkbox]{width:18px;height:18px}
 @media (max-width:760px){#tools{gap:4px}#tools button{height:36px}}
+
+/* share and home screen tools */
+#homeTools{position:absolute;top:14px;right:14px;display:grid;gap:6px}#homeTools button{min-width:66px}#homeTools [aria-pressed=true]{background:var(--blue);color:#12202f}
+.shot{display:block;width:100%;height:auto;border:2px solid #0a0e1c;margin:0 0 12px}
+.link{display:flex;align-items:center;gap:8px;margin-bottom:12px}.link input{flex:1;min-width:0;font:inherit;color:var(--text);background:#0d1626;border:1px solid var(--line);padding:8px 10px}
+a.btn{display:inline-flex;align-items:center;justify-content:center;flex:1 1 auto;font-size:14px;color:var(--text);background:#1f3048;text-decoration:none;padding:8px 14px;border:2px solid #0a0e1c;box-shadow:inset 1px 1px 0 rgba(255,255,255,.28),inset -2px -2px 0 rgba(6,8,24,.42)}a.btn:hover{background:#2a4060}
+#sNote{margin:10px 0 0;min-height:1.4em}
+@media (max-width:760px){#card{padding-bottom:10px}#homeTools{position:relative;top:auto;right:auto;grid-template-columns:1fr 1fr;background:#1a1330;padding:0 16px max(14px,env(safe-area-inset-bottom))}}

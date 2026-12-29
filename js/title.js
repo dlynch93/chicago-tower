@@ -59,9 +59,9 @@
     constructor(cv) { this.cv = cv; this.towers = new Map(); this.city = A.strip(8, 880, 84, false); this.cityFar = A.strip(3, 940, 140, false); }
     /* Sizes everything; returns how tall the logo is, in CSS pixels, so the page text can sit under it. */
     layout(opt) {
-      const px = this.px = innerWidth >= 1700 ? 3 : 2, W = this.W = Math.ceil(innerWidth / px), H = this.H = Math.ceil(innerHeight / px), narrow = innerWidth <= 760, low = innerHeight <= 560, bay = this.bay = low ? 14 : 30; this.cv.width = W; this.cv.height = H; this.g = Math.max(60, H - Math.round(opt.card / px) - bay); this.narrow = narrow;
-      const g = this.g, lw = Math.round(Math.min(narrow ? W * 0.94 : W * 0.44, 620 / px * (px > 2 ? 1.2 : 1), narrow ? g * 0.62 : low ? g : (g * 0.64 - 23) / 0.641)); if (!this.logo || this.logo.width !== lw) this.logo = logo(lw);
-      this.lx = narrow ? Math.round((W - lw) / 2) : Math.round(W * 0.022); this.ly = narrow ? 4 : 5; this.cx = (narrow ? [0.17, 0.5, 0.83] : [0.22, 0.6, 0.85]).map(v => Math.round(v * W));
+      const iw = opt.w || innerWidth, ih = opt.h || innerHeight, px = this.px = iw >= 1700 ? 3 : 2, W = this.W = Math.ceil(iw / px), H = this.H = Math.ceil(ih / px), narrow = iw <= 760, low = ih <= 560, bay = this.bay = low ? 14 : 30; this.cv.width = W; this.cv.height = H; this.g = Math.max(60, H - Math.round(opt.card / px) - bay); this.narrow = narrow;
+      const g = this.g, lw = opt.logo || Math.round(Math.min(narrow ? W * 0.94 : W * 0.44, 620 / px * (px > 2 ? 1.2 : 1), narrow ? g * 0.62 : low ? g : (g * 0.64 - 23) / 0.641)); if (!this.logo || this.logo.width !== lw) this.logo = logo(lw);
+      this.lx = narrow ? Math.round((W - lw) / 2) : Math.round(W * 0.022); this.ly = narrow ? 4 : 5; this.cx = (opt.cx || (narrow ? [0.17, 0.5, 0.83] : [0.22, 0.6, 0.85])).map(v => Math.round(v * W));
       const room = g - (narrow ? this.ly + this.logo.height * 0.93 + 22 : 8), sears = Math.min(Math.round(room / 1.19), narrow ? 999 : Math.round(W * 0.62)); this.hs = { sears, hancock: Math.round(sears * 0.8), tribune: Math.round(sears * 0.38) };
       const b = this.base = canvas(W, H), x = b.getContext('2d'), sky = A.skyStrip(g, [[0, '#120f38'], [0.32, '#3a1f6b'], [0.58, '#a5306f'], [0.78, '#f0593e'], [0.92, '#ffa63d'], [1, '#ffe07a']], 15); x.fillStyle = x.createPattern(sky, 'repeat'); x.fillRect(0, 0, W, g);
       for (let i = 0; i < 90; i++) { x.fillStyle = i % 3 ? '#cdb8ff' : '#fff'; x.fillRect(Math.floor(hash(i * 3) * W), Math.floor(hash(i * 5) * g * 0.42), 1, 1); }

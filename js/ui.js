@@ -16,12 +16,27 @@
   /* ---------- sound ---------- */
   const tunes = new CT.Music(), SOUND = 'chicago-tower-sound'; let muted = false;
   try { const p = JSON.parse(localStorage.getItem(SOUND)); if (p) { tunes.music = p.music !== false; tunes.city = p.city !== false; tunes.volume = Math.max(0, Math.min(1, Number.isFinite(p.volume) ? p.volume : 0.6)); muted = !!p.muted; } } catch (e) { /* use the defaults */ }
-  function sound() { try { localStorage.setItem(SOUND, JSON.stringify({ music: tunes.music, city: tunes.city, volume: tunes.volume, muted })); } catch (e) { /* storage is off */ } $('sound').setAttribute('aria-pressed', !muted); tunes.apply(); if (muted || !g || document.hidden) tunes.stop(); else tunes.start(); }
+  function sound() { try { localStorage.setItem(SOUND, JSON.stringify({ music: tunes.music, city: tunes.city, volume: tunes.volume, muted })); } catch (e) { /* storage is off */ } $('sound').setAttribute('aria-pressed', !muted); tunes.setSong(g ? 'game' : 'home'); tunes.apply(); if (muted || document.hidden) tunes.stop(); else tunes.start(); if (!g) tunes.setMood(false, false); lamp(); if (tunes.ctx) tunes.ctx.onstatechange = lamp; }
+  const playing = () => !muted && !!tunes.ctx && tunes.ctx.state === 'running', lamp = () => $('hSound').setAttribute('aria-pressed', playing());
   const mute = () => { muted = !muted; sound(); };
+  $('hSound').onclick = () => { if (playing()) muted = true; else muted = false; sound(); };
+  // browsers hold sound back until the first click, tap or key, so the home screen starts its music then
+  const wake = e => { if (muted || playing()) return; if (e.target.closest && e.target.closest('#hSound')) return; sound(); }; addEventListener('click', wake); addEventListener('keydown', wake);
+
+  /* ---------- sharing ---------- */
+  const LINK = document.querySelector('link[rel=canonical]').href;
+  function share() {
+    const s = g && g.s, words = s && s.totals.peakPop > 0 ? `I’m running the ${g.T.name}: ${s.stars} ${s.stars === 1 ? 'star' : 'stars'}, ${$('pop').textContent} people. Can you keep a Chicago landmark out of foreclosure?` : 'Can you keep a Chicago landmark out of foreclosure?', q = encodeURIComponent;
+    dialog(`<h2>Share Chicago Tower</h2><img class="shot" src="share-card.png" width="1200" height="630" alt="Chicago Tower home screen: the Tribune, Hancock and Sears towers at dusk"><p>${words}</p><label class="link">Link <input id="sLink" readonly value="${LINK}"></label><div class="acts">${navigator.share ? '<button class="main" id="sSend">Share</button>' : ''}<button id="sCopy"${navigator.share ? '' : ' class="main"'}>Copy link</button><a class="btn" href="https://www.facebook.com/sharer/sharer.php?u=${q(LINK)}" target="_blank" rel="noopener">Facebook</a><a class="btn" href="https://x.com/intent/post?text=${q(words)}&url=${q(LINK)}" target="_blank" rel="noopener">X</a><a class="btn" href="share-card.png" download="chicago-tower.png">Save image</a></div><p id="sNote" role="status"></p>`);
+    const note = t => { if ($('sNote')) $('sNote').textContent = t; }, box = $('sLink'); box.onfocus = () => box.select();
+    const copy = async () => { let ok = false; try { await navigator.clipboard.writeText(LINK); ok = true; } catch (e) { box.focus(); box.select(); try { ok = document.execCommand('copy'); } catch (e2) { /* told below */ } } note(ok ? 'Link copied.' : 'Copying is blocked here. The link is selected, so you can copy it yourself.'); };
+    $('sCopy').onclick = copy; if ($('sSend')) $('sSend').onclick = () => navigator.share({ title: 'Chicago Tower', text: words, url: LINK }).catch(e => { if (e.name !== 'AbortError') copy(); });
+  }
+  $('hShare').onclick = share;
 
   /* ---------- title screen ---------- */
   function title(asBankrupt) {
-    bankrupt = !!asBankrupt; g = null; tunes.stop(); $('game').hidden = true; $('title').hidden = false; $('dlg').open && $('dlg').close();
+    bankrupt = !!asBankrupt; g = null; sound(); $('game').hidden = true; $('title').hidden = false; $('dlg').open && $('dlg').close();
     $('pitch').textContent = bankrupt ? 'Your credit is shot. Take over a worn-out tower and climb back.' : 'Fill an empty landmark. Keep the bank away.';
     $('pick').innerHTML = Object.values(TOWERS).map(T => `<button role="radio" data-t="${T.id}" aria-checked="${T.id === chosen}"><span>${T.name}</span></button>`).join('');
     card(); paintTitle();
@@ -36,7 +51,7 @@
   }
   $('pick').onclick = e => { const b = e.target.closest('button'); if (!b) return; chosen = b.dataset.t; for (const x of $('pick').children) x.setAttribute('aria-checked', x === b); card(); paintTitle(); };
   let poster = null;
-  function paintTitle() { if ($('title').hidden) return; poster = poster || new CT.Title($('sky')); const r = poster.layout({ card: $('card').offsetHeight }); $('title').style.setProperty('--logo', r.logoBottom + 'px'); $('title').style.setProperty('--cols', r.cols); poster.draw(still ? 1 : clock, chosen); }
+  function paintTitle() { if ($('title').hidden) return; poster = poster || new CT.Title($('sky')); const r = poster.layout({ card: innerHeight - $('card').getBoundingClientRect().top }); $('title').style.setProperty('--logo', r.logoBottom + 'px'); $('title').style.setProperty('--cols', r.cols); poster.draw(still ? 1 : clock, chosen); }
   let clock = 1, tick = 0;
   function animateTitle(dt) { clock += dt; tick += dt; if (tick < 0.07 || still || !poster) return; tick = 0; poster.draw(clock, chosen); }
 
@@ -49,7 +64,7 @@
     g.news.splice(0).forEach(toast);
   }
   function save() { if (!g) return; if (!store.set(g.save()) && !saveWarned) { saveWarned = true; toast({ tone: 'bad', title: 'This game won’t be saved', text: embedded ? 'Your browser blocks saving inside this page. Open the game in its own tab from the menu to keep your progress.' : 'Your browser is blocking saved data for this site.' }); } }
-  addEventListener('visibilitychange', () => { if (document.hidden) save(); if (g) sound(); }); addEventListener('pagehide', save);
+  addEventListener('visibilitychange', () => { if (document.hidden) save(); sound(); }); addEventListener('pagehide', save);
   function setSpeed(s) { speed = s; for (const b of $('speed').children) { b.classList.toggle('on', +b.dataset.s === s); b.setAttribute('aria-pressed', +b.dataset.s === s); } }
   $('speed').onclick = e => { const b = e.target.closest('button'); if (b) setSpeed(+b.dataset.s); };
 
@@ -146,9 +161,9 @@
     const on = (id, f) => { const b = $(id); if (b) b.onclick = () => { act(f()); g.news.splice(0).forEach(n => toast(n)); money(); }; }; on('pay1', () => g.payLoan(100000)); on('pay2', () => g.payLoan(s.loan)); on('fixall', () => g.renovate(worn.map(u => u.id)));
   }
   function menu() {
-    dialog(`<h2>${g.T.name}</h2><p>${g.T.address} Opened ${g.T.opened}.</p><div class="acts" style="flex-direction:column"><button class="main" data-x>Keep playing</button><button id="mHelp">How to play</button><fieldset class="snd"><legend>Sound</legend><label><input type="checkbox" id="sMusic" ${tunes.music && !muted ? 'checked' : ''}> Music</label><label><input type="checkbox" id="sCity" ${tunes.city && !muted ? 'checked' : ''}> City sounds</label><label>Volume <input type="range" id="sVol" min="0" max="100" value="${Math.round(tunes.volume * 100)}"></label></fieldset>${embedded ? '<button id="mTab">Open in its own tab</button>' : ''}<button id="mFull">Full screen</button><button id="mQuit">Save and choose a tower</button></div>`);
+    dialog(`<h2>${g.T.name}</h2><p>${g.T.address} Opened ${g.T.opened}.</p><div class="acts" style="flex-direction:column"><button class="main" data-x>Keep playing</button><button id="mHelp">How to play</button><button id="mShare">Share</button><fieldset class="snd"><legend>Sound</legend><label><input type="checkbox" id="sMusic" ${tunes.music && !muted ? 'checked' : ''}> Music</label><label><input type="checkbox" id="sCity" ${tunes.city && !muted ? 'checked' : ''}> City sounds</label><label>Volume <input type="range" id="sVol" min="0" max="100" value="${Math.round(tunes.volume * 100)}"></label></fieldset>${embedded ? '<button id="mTab">Open in its own tab</button>' : ''}<button id="mFull">Full screen</button><button id="mQuit">Save and choose a tower</button></div>`);
     $('sMusic').onchange = $('sCity').onchange = () => { tunes.music = $('sMusic').checked; tunes.city = $('sCity').checked; muted = !tunes.music && !tunes.city; if (muted) tunes.music = tunes.city = true; sound(); }; $('sVol').oninput = e => { tunes.volume = e.target.value / 100; sound(); };
-    $('mHelp').onclick = help; $('mQuit').onclick = () => { save(); shut(); title(false); }; if ($('mTab')) $('mTab').onclick = () => { save(); root.open(location.href, '_blank', 'noopener'); };
+    $('mShare').onclick = share; $('mHelp').onclick = help; $('mQuit').onclick = () => { save(); shut(); title(false); }; if ($('mTab')) $('mTab').onclick = () => { save(); root.open(location.href, '_blank', 'noopener'); };
     $('mFull').onclick = () => { shut(); const el = document.documentElement, q = document.fullscreenElement ? document.exitFullscreen() : el.requestFullscreen ? el.requestFullscreen() : Promise.reject(); Promise.resolve(q).catch(() => toast({ tone: 'bad', title: 'Full screen isn’t available', text: 'This browser or page doesn’t allow it.' })); };
   }
   function help() {
@@ -202,7 +217,7 @@
   $('sound').onclick = mute;
   const jump = e => { const b = $('map').getBoundingClientRect(); view.cam.y = -(1 - (e.clientY - b.top) / b.height) * g.T.floors * A.FH; view.limit(); }; $('map').onpointerdown = e => { $('map').setPointerCapture(e.pointerId); jump(e); }; $('map').onpointermove = e => { if (e.buttons) jump(e); };
   addEventListener('keydown', e => {
-    if (!g || $('dlg').open || $('game').hidden) return; const k = e.key.toLowerCase();
+    const k = e.key.toLowerCase(); if (!g && k === 'm' && !$('dlg').open && !e.ctrlKey && !e.metaKey) return $('hSound').click(); if (!g || $('dlg').open || $('game').hidden) return;
     if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); if (g.undo()) { toast({ tone: 'info', title: 'Undone', text: 'You got the full cost back.' }, 2200); hud(true); } else toast({ tone: 'info', title: 'Nothing to undo', text: 'You can undo your last build until the month ends.' }, 2600); return; }
     if (e.ctrlKey || e.metaKey || e.altKey) return; const step = 90 / view.cam.z;
     if (k === ' ' && e.target.tagName === 'BUTTON') return;
