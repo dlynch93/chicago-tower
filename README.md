@@ -34,9 +34,13 @@ Progress is saved in each visitor's browser. Some privacy settings block saving 
 
 The music and city sounds are made live by `js/music.js`, so there are no audio files to upload or license.
 
-All costs, rents, loans, star goals and events are in `js/data.js`. After a change, check the rules and difficulty (macOS):
+All costs, rents, loans, star goals and events are in `js/data.js`. Building prices are shares of `TOP_PRICE`, the observation deck, so changing that one number moves the whole list. Rents and takings are set separately. After a change, check the rules and difficulty (macOS):
 
 ```bash
 /System/Library/Frameworks/JavaScriptCore.framework/Versions/Current/Helpers/jsc tests/sim.test.js
 /System/Library/Frameworks/JavaScriptCore.framework/Versions/Current/Helpers/jsc tests/balance.js
 ```
+
+## Easter eggs
+
+A helicopter buzzes the tower about once a year of game time. Far more rarely, starting in year 4 at the earliest, a giant hot dog attacks. To see either one right away, type `chopper` or `ketchup` while playing. The timing is `EGGS` in `js/data.js`; the drawing is in `js/eggs.js`.

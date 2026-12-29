@@ -10,7 +10,8 @@ var months = (g, k) => { for (var i = 0; i < k * 4; i++) g.week(); };
 
 test('towers start empty with their own outline', () => {
   for (var id in CT.TOWERS) { var g = fresh(id); is(g.s.units.length + g.s.shafts.length, 0); }
-  var s = fresh('sears'); ok(s.inside(0, 49)); ok(!s.inside(25, 50)); ok(!s.inside(4, 70)); ok(s.inside(19, 110)); ok(!s.inside(20, 110)); ok(!s.inside(10, 111)); ok(!s.inside(10, 0));
+  var s = fresh('sears'); ok(s.inside(0, 49)); ok(!s.inside(25, 50)); ok(!s.inside(4, 70)); ok(s.inside(19, 110)); ok(!s.inside(20, 110)); ok(!s.inside(10, 111));
+  ok(s.inside(0, 0) && s.inside(27, -4)); ok(!s.inside(10, -5)); var h = fresh('hancock'); ok(h.inside(0, 0) && !h.inside(-1, 0));
 });
 test('units cannot overlap or leave the outline', () => {
   var g = fresh(); ok(g.build('office', 2, 6).ok); ok(!g.build('office', 5, 6).ok); ok(!g.build('office', 16, 6).ok); ok(g.build('office', 6, 6).ok);
@@ -84,4 +85,54 @@ test('saves round-trip; damaged saves are refused', () => {
   is(G.load('garbage'), null); is(G.load('{"v":1}'), null); is(G.load(null), null); is(G.load(j.replace('"office"', '"nope"')), null);
 });
 test('same seed, same game', () => { var a = fresh('tribune', { events: true }), b = fresh('tribune', { events: true }); [a, b].forEach(g => { g.build('office', 0, 1); months(g, 40); }); is(a.save(), b.save()); });
+/* ---------- below the street, escalators, malls and connections ---------- */
+var rich = (t, stars) => { var g = fresh(t); g.s.cash = 1e9; g.s.stars = stars || 5; g.refresh(); return g; };
+test('prices are shares of the observation deck, and nothing costs more', () => {
+  var U = CT.UNITS, was = { apartment: 42000, condo: 95000, penthouse: 320000, office: 62000, corporate: 165000, hotdog: 28000, shop: 65000, restaurant: 130000, blues: 190000, hotel: 58000, observatory: 850000, pool: 210000, gym: 90000, maintenance: 45000, skylobby: 90000 };
+  for (var k in was) is(U[k].cost, was[k], k); is(U.observatory.cost, CT.TOP_PRICE); for (var k in U) ok(U[k].cost > 0 && (k === 'observatory' || U[k].cost < CT.TOP_PRICE), k);
+  is(CT.SHAFTS.local.perFloor, 3500); is(CT.SHAFTS.local.car, 28000); is(CT.SHAFTS.express.perFloor, 2500); is(CT.SHAFTS.express.car, 45000);
+});
+test('only some units can go below the street', () => {
+  var g = rich('sears'); ['apartment', 'condo', 'penthouse', 'office', 'corporate', 'hotel', 'observatory', 'skylobby'].forEach(t => ok(!g.canPlace(t, 2, 0).ok, t));
+  ['shop', 'hotdog', 'restaurant', 'blues', 'pool', 'gym', 'maintenance', 'mall', 'escalator'].forEach(t => ok(g.canPlace(t, 2, -1).ok, t)); is(CT.floorName(0), 'B1'); is(CT.floorName(-4), 'B5'); is(CT.floorName(7), '7');
+});
+test('stairs reach B2; deeper needs an elevator or escalator', () => {
+  var g = rich(); ok(g.reach(0) && g.reach(-1)); ok(!g.reach(-2)); g.build('escalator', 2, -2); ok(g.reach(-2)); g.demolish('unit', g.s.units[0].id); ok(!g.reach(-2)); ok(g.buildShaft('local', 10, -2, 5).ok); ok(g.reach(-2)); 
+  var e = g.s.shafts[0]; ok(!g.extendShaft(e.id, -1, 1).ok, 'bedrock');
+});
+test('an elevator can be extended down into the basement', () => { var g = rich('sears'); g.buildShaft('local', 10, 1, 20); is(g.extendShaft(g.s.shafts[0].id, -1, 9).floors, 5); is(g.s.shafts[0].f0, -4); ok(g.reach(-4)); });
+test('escalators link floors, four flights at most', () => {
+  var g = rich('sears'); for (var f = 3; f < 9; f++) ok(g.build('escalator', f % 2 ? 2 : 6, f).ok, 'floor ' + f); ok(g.reach(7)); ok(!g.reach(8)); ok(g.waitAt(7) > g.waitAt(5));
+  ok(!g.canPlace('escalator', 15, 4).ok, 'one per pair of floors'); is(g.at(2, 3), g.at(2, 4), 'takes both floors');
+});
+test('riders who finish by escalator still count toward the elevator', () => {
+  var g = rich('sears'); g.buildShaft('local', 10, 1, 20); g.build('escalator', 2, 20); ok(g.reach(21)); g.build('office', 6, 21); var before = g.load.get(g.s.shafts[0].id); g.s.units[1].occ = true; g.refresh(); ok(g.load.get(g.s.shafts[0].id) > before);
+});
+test('escalators bring shoppers off the sidewalk', () => { var g = rich('sears'); g.build('shop', 10, 0); var u = g.s.units[0], a = g.traffic(u); g.build('escalator', 2, 0); ok(g.traffic(u) > a * 1.4); });
+test('a mall fills two floors and draws a crowd', () => {
+  var g = rich('sears'); g.build('shop', 20, 3); var u = g.s.units[0], a = g.traffic(u); ok(g.build('mall', 2, 3).ok); is(g.at(5, 3), g.at(5, 4)); ok(!g.build('office', 4, 4).ok); g.week(); ok(g.s.units[1].occ); ok(g.traffic(u) > a); ok(g.near.shop[8] && g.near.food[8]); ok(!g.canPlace('mall', 2, 110).ok, 'no room above the roof');
+});
+test('dragging out tall units never overlaps them', () => { ['mall', 'escalator'].forEach(t => { var g = rich('sears'), plan = g.fill(t, 0, 1, 27, 8); ok(plan.length > 2); is(g.buildMany(plan).ids.length, plan.length, t); var g2 = rich('sears'), down = g2.fill(t, 0, 8, 27, 1); is(g2.buildMany(down).ids.length, down.length, t + ' down'); }); });
+test('CTA connection: B3 or deeper, one per tower, and it pays off', () => {
+  var g = rich(), T = CT.TOWERS; for (var id in T) ok(T[id].below >= 3, id); ok(!g.build('cta', 2, -1).ok); g.build('office', 10, 2); g.build('shop', 2, 0); var o = g.s.units[0], s = g.s.units[1], m = g.mood(o).target, t = g.traffic(s), d = g.T.market.office;
+  ok(g.build('cta', 2, -2).ok); ok(g.cta, 'open at once: its upper level is on B2'); ok(g.mood(o).target > m); ok(g.traffic(s) > t); ok(!g.build('cta', 2, -2).ok); g.s.stars = 2; g.demolish('unit', g.s.units[2].id); ok(!g.build('cta', 2, -2).ok, 'locked before three stars');
+});
+test('the pedway joins B1 only and is busiest in the cold', () => {
+  var g = rich(); ok(!g.build('pedway', 2, 1).ok); ok(!g.build('pedway', 2, -1).ok); ok(g.build('pedway', 2, 0).ok); g.s.month = 6; g.refresh(); var summer = g.flow[0]; g.s.month = 12; g.refresh(); ok(g.flow[0] > summer);
+});
+test('a station nobody can reach does nothing', () => { var g = rich('sears'); g.build('cta', 2, -4); ok(!g.cta); is(g.flow[-4], 0); g.build('escalator', 20, -2); ok(g.reach(-2)); g.build('escalator', 15, -3); ok(g.cta); });
+test('digging down does not raise the star goals', () => { var g = fresh('sears'); is(g.goal().pop, Math.ceil(CT.RULES.stars[2].pop * 2424 / 100)); });
+
+/* ---------- Easter eggs ---------- */
+var watch = (seed, years, opt) => { var g = fresh('sears', Object.assign({ seed: seed, events: true }, opt)), seen = { heli: 0, dog: 0 }; g.build('shop', 0, 1); for (var i = 0; i < years * 48; i++) { g.s.cash = 1e6; g.week(); g.news.splice(0).forEach(n => { if (n.egg) seen[n.egg]++; }); } return seen; };
+test('helicopters about once a year, the hot dog far more rarely', () => {
+  var h = 0, d = 0; for (var s = 1; s <= 20; s++) { var w = watch(s, 40); h += w.heli; d += w.dog; ok(w.dog >= 4 && w.dog <= 11, 'dog ' + w.dog); } h /= 800; d /= 800; ok(h > 0.8 && h < 1.2, 'heli a year ' + h); ok(d > 0.1 && d < 0.25, 'dog a year ' + d);
+});
+test('no hot dog in the first three years', () => { for (var s = 1; s <= 40; s++) is(watch(s, 3).dog, 0); });
+test('the hot dog boosts shops for a month and only rattles rooms', () => {
+  var g = fresh('sears', { events: true }); g.s.cash = 1e7; g.build('shop', 0, 1); g.build('office', 6, 1); g.s.eggs.dog = 0; var n = g.s.units.length; g.week(); is(g.news.filter(x => x.egg === 'dog').length, 1); ok(g.effect('shop') >= 1.25); is(g.s.units.length, n); ok(g.s.units.every(u => u.cond >= 28)); ok(G.load(g.save()), 'save still loads');
+});
+test('saves from before the update still load and play', () => {
+  var g = fresh('tribune', { events: true }); g.build('office', 0, 1); months(g, 3); var s = JSON.parse(g.save()); delete s.eggs; var h = G.load(JSON.stringify(s)); ok(h); ok(h.s.eggs.heli > 0); months(h, 30); is(h.s.month, g.s.month + 30); s.eggs = { heli: 'x' }; ok(G.load(JSON.stringify(s)));
+});
 out((n - bad) + '/' + n + ' passed'); if (bad) throw Error(bad + ' failed');

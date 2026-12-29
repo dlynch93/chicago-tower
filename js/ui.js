@@ -1,7 +1,7 @@
 /* Menus, panels, input and the main loop. */
 (function (root) {
   'use strict';
-  const CT = root.CT, { TOWERS, UNITS, SHAFTS, RULES, MONTHS, Game, View } = CT, A = CT.Art, $ = id => document.getElementById(id);
+  const CT = root.CT, { TOWERS, UNITS, SHAFTS, RULES, MONTHS, Game, View, floorName } = CT, A = CT.Art, $ = id => document.getElementById(id);
   const usd = n => (n < 0 ? '−$' : '$') + Math.abs(Math.round(n)).toLocaleString('en-US');
   const short = n => { const a = Math.abs(n), s = n < 0 ? '−$' : '$'; return a >= 1e6 ? s + (a / 1e6).toFixed(a >= 1e8 ? 0 : a >= 1e7 ? 1 : 2) + 'M' : a >= 1e4 ? s + Math.round(a / 1e3) + 'K' : s + Math.round(a).toLocaleString('en-US'); };
   const stars = n => [1, 2, 3, 4, 5].map(i => `<i class="star${i <= n ? ' on' : ''}"></i>`).join('');
@@ -61,7 +61,7 @@
     g = game; root.CT.game = g; sound(); $('title').hidden = true; $('game').hidden = false; tool = null; sel = null; ghost = null; acc = 0; $('toasts').innerHTML = ''; $('goal').classList.remove('open');
     view.resize(); view.use(g); view.fit(pads()); view.street({ ...pads(), b: innerWidth <= 760 ? 210 : 100 }); setSpeed(resumed ? 0 : 1); palette(); hud(true); save(); $('info').hidden = true;
     if (g.s.over) return sold(); if (resumed) toast({ tone: 'info', title: 'Paused', text: 'Your tower is as you left it. Press 1× to continue.' });
-    g.news.splice(0).forEach(toast);
+    tell();
   }
   function save() { if (!g) return; if (!store.set(g.save()) && !saveWarned) { saveWarned = true; toast({ tone: 'bad', title: 'This game won’t be saved', text: embedded ? 'Your browser blocks saving inside this page. Open the game in its own tab from the menu to keep your progress.' : 'Your browser is blocking saved data for this site.' }); } }
   addEventListener('visibilitychange', () => { if (document.hidden) save(); sound(); }); addEventListener('pagehide', save);
@@ -70,12 +70,12 @@
 
   /* ---------- build list ---------- */
   function palette() {
-    const groups = { Elevators: ['local', 'express', 'skylobby'], Homes: [], Work: [], Shops: [], Visitors: [], Services: [] };
-    for (const k in UNITS) if (k !== 'skylobby') groups[UNITS[k].group].push(k);
+    const groups = { 'Getting around': ['local', 'express', 'skylobby', 'escalator'], Homes: [], Work: [], Shops: [], Visitors: [], Services: [], Underground: [] };
+    for (const k in UNITS) if (UNITS[k].group !== 'Elevators') groups[UNITS[k].group].push(k);
     const nav = $('build'); nav.innerHTML = '';
     for (const name in groups) { const h = document.createElement('h2'); h.textContent = name; nav.append(h);
-      for (const k of groups[name]) { const b = document.createElement('button'), S = SHAFTS[k], U = UNITS[k]; b.className = 'unit'; b.dataset.k = k; b.title = (S || U).tip; const c = A.canvas(S ? 58 : Math.min(116, U.w * 16), 26), x = c.getContext('2d');
-        if (S) { x.fillStyle = '#12161e'; x.fillRect(16, 0, 26, 26); x.fillStyle = k === 'express' ? '#8fd0ee' : '#c9a56a'; x.fillRect(16, 0, 2, 26); x.fillRect(40, 0, 2, 26); x.fillStyle = '#ffeec2'; x.fillRect(22, 6, 14, 17); x.fillStyle = '#6d7885'; x.fillRect(28, 6, 2, 17); } else x.drawImage(A.room(k, 0, 'day'), 0, 0);
+      for (const k of groups[name]) { const b = document.createElement('button'), S = SHAFTS[k], U = UNITS[k]; b.className = 'unit'; b.dataset.k = k; b.title = (S || U).tip; const c = A.canvas(S ? 58 : Math.min(116 * (U.h || 1), U.w * 16), 26 * (S ? 1 : U.h || 1)), x = c.getContext('2d');
+        if (S) { x.fillStyle = '#12161e'; x.fillRect(16, 0, 26, 26); x.fillStyle = k === 'express' ? '#8fd0ee' : '#c9a56a'; x.fillRect(16, 0, 2, 26); x.fillRect(40, 0, 2, 26); x.fillStyle = '#ffeec2'; x.fillRect(22, 6, 14, 17); x.fillStyle = '#6d7885'; x.fillRect(28, 6, 2, 17); } else x.drawImage(A.room(k, view.look({ type: k, f: 1 }), 'day'), 0, 0);
         const n = document.createElement('b'), p = document.createElement('span'); n.textContent = (S || U).name; b.append(c, n, p); nav.append(b); } }
     prices();
   }
@@ -86,13 +86,13 @@
     const S = SHAFTS[tool], U = UNITS[tool], box = $('info'), r = (a, b) => `<div class="row"><span>${a}</span><span>${b}</span></div>`; infoKey = '';
     const T = g.T, range = t => g.income(t, 1) === g.income(t, T.floors) ? usd(g.income(t, 1)) : `${usd(g.income(t, Math.ceil(T.floors * (U.top || 0)) || 1))} to ${usd(g.income(t, T.floors))}`;
     box.innerHTML = `<button class="x plain" aria-label="Stop building">×</button><h2>${(S || U).name}</h2><p>${(S || U).tip}</p>` + (S ? r('Shaft', usd(S.perFloor) + ' a floor') + r('Two cars', usd(S.car * 2)) + r('Upkeep', usd(S.carUpkeep) + ' a car each month') + '<p style="margin-top:8px">Drag up or down to size it, or click a floor to run it down as far as it can go.</p>'
-      : r('Cost', usd(U.cost)) + (U.sale ? r('Sells for', `${usd(U.sale)} to ${usd(U.sale * 1.4)}`) + r('Monthly dues', usd(U.rent)) : U.rent ? r('Rent each month', range(tool)) : U.take ? r('Takings each month', 'up to ' + usd(U.take)) : '') + r('Upkeep each month', usd(U.upkeep)) + (U.star > g.s.stars ? `<p class="warnbox" style="margin-top:8px">Unlocks when your tower has ${U.star} stars.</p>` : '<p style="margin-top:8px">Click to place one. Drag to fill a row or a block.</p>'));
+      : r('Cost', usd(U.cost)) + (U.sale ? r('Sells for', `${usd(U.sale)} to ${usd(U.sale * 1.4)}`) + r('Monthly dues', usd(U.rent)) : U.rent ? r('Rent each month', range(tool)) : U.take ? r('Takings each month', 'up to ' + usd(U.take)) : '') + (U.flow ? r('People passing by', U.winter ? `+${U.flow}, or +${U.winter} in the cold` : '+' + U.flow) : '') + r('Upkeep each month', usd(U.upkeep)) + (U.star > g.s.stars ? `<p class="warnbox" style="margin-top:8px">Unlocks when your tower has ${U.star} stars.</p>` : '<p style="margin-top:8px">Click to place one. Drag to fill a row or a block.</p>'));
     box.hidden = innerWidth <= 760 && !(U && U.star > g.s.stars) ? true : false; box.querySelector('.x').onclick = () => pickTool(null); if (innerWidth <= 760) toast({ tone: 'info', title: (S || U).name, text: (S || U).tip }, 3500);
   }
 
   /* ---------- selected item ---------- */
   function why(u) {
-    const U = UNITS[u.type]; if (!g.reach(u.f)) return 'Nobody can get here. Connect this floor to the street by elevator.';
+    const U = UNITS[u.type]; if (!g.open(u)) return 'Nobody can get here. Connect this floor to the street by elevator or escalator.';
     if (u.occ || U.kind === 'service') return ''; const m = g.mood(u); if (m.target < 38) return 'Empty: conditions here are too poor to attract a tenant.';
     return g.demand[U.kind] <= 0.02 ? `Empty: no more ${U.kind === 'homes' ? 'residents' : 'companies'} want to move in right now. Earn another star to raise demand.` : 'Empty: looking for a tenant.';
   }
@@ -101,13 +101,13 @@
     const o = g.byId.get(sel), r = (a, b, c) => `<div class="row"><span>${a}</span><span class="${c || ''}">${b}</span></div>`; let h = '<button class="x plain" aria-label="Close">×</button>';
     if (o.kind) {
       const S = SHAFTS[o.kind], w = g.shaftWait.get(o.id), use = Math.round(100 * g.load.get(o.id) / g.capacity(o)), dead = ![...g.depth.keys()].some(f => g.stops(o, f)), idle = o.kind === 'express' && ![...g.lobbies, ...g.decks].some(f => g.stops(o, f) && f !== 1);
-      h += `<h2>${S.name}</h2>` + (dead ? '<p class="warnbox">Not connected. It needs to reach floor 1 or a sky lobby.</p>' : idle ? '<p class="warnbox">No stops yet. Build a sky lobby on a floor this elevator passes.</p>' : o.broken ? '<p class="warnbox">One car is out of service this month.</p>' : '') + r('Floors', `${o.f0} to ${o.f1}`) + r('Cars', `${o.cars} of ${S.maxCars}`) + r('Average wait', Math.round(w) + ' seconds', w > 52 ? 'neg' : w < 34 ? 'pos' : '') + r('Load', use + '%') + r('Upkeep each month', usd(S.carUpkeep * o.cars))
+      h += `<h2>${S.name}</h2>` + (dead ? '<p class="warnbox">Not connected. It needs to reach floor 1 or a sky lobby.</p>' : idle ? '<p class="warnbox">No stops yet. Build a sky lobby on a floor this elevator passes.</p>' : o.broken ? '<p class="warnbox">One car is out of service this month.</p>' : '') + r('Floors', `${floorName(o.f0)} to ${floorName(o.f1)}`) + r('Cars', `${o.cars} of ${S.maxCars}`) + r('Average wait', Math.round(w) + ' seconds', w > 52 ? 'neg' : w < 34 ? 'pos' : '') + r('Load', use + '%') + r('Upkeep each month', usd(S.carUpkeep * o.cars))
         + `<div class="acts"><button data-a="car" ${o.cars >= S.maxCars ? 'disabled' : ''}>Add car, ${short(S.car)}</button><button data-a="up1">Up 1</button><button data-a="up5">Up 5</button><button data-a="dn1">Down 1</button><button data-a="rmShaft" class="danger">Remove, get ${short(g.worth(o.id))}</button></div>`;
     } else {
-      const U = UNITS[o.type], m = g.mood(o), w = why(o), rated = m.base; h += `<h2>${U.name}, floor ${o.f}</h2>` + (w ? `<p class="warnbox">${w}</p>` : '');
+      const U = UNITS[o.type], m = g.mood(o), w = why(o), rated = m.base; h += `<h2>${U.name}, floor ${floorName(o.f)}</h2>` + (w ? `<p class="warnbox">${w}</p>` : '');
       if (rated) { const v = Math.round(o.occ ? o.sat : m.target); h += r(o.occ ? 'Mood' : 'Appeal', v + ' of 100') + `<div class="meter"><i style="width:${v}%;background:${v > 60 ? 'var(--good)' : v > 42 ? 'var(--warn)' : 'var(--red)'}"></i></div>` + m.why.map(([t, n]) => r(t, (n > 0 ? '+' : '−') + Math.abs(n), n > 0 ? 'pos' : 'neg')).join(''); }
       if (U.kind === 'shop' && o.occ) { const p = Math.min(100, Math.round(100 * g.traffic(o) / U.need)); h += r('Foot traffic', p + '%') + `<div class="meter"><i style="width:${p}%"></i></div>` + (p < 45 ? '<p>Too few people pass by. More tenants nearby would help, or fewer competing shops.</p>' : ''); }
-      if (U.rent || U.take) h += r('Earns each month', usd(g.earns(o))); h += r('Upkeep each month', usd(U.upkeep)) + r('Condition', Math.round(o.cond) + '%', o.cond < 50 ? 'neg' : '') + r('Elevator wait', g.reach(o.f) ? Math.round(g.waitAt(o.f)) + ' seconds' : 'No elevator');
+      if (U.rent || U.take) h += r('Earns each month', usd(g.earns(o))); h += r('Upkeep each month', usd(U.upkeep)) + r('Condition', Math.round(o.cond) + '%', o.cond < 50 ? 'neg' : '') + (U.flow && g.open(o) ? r('People passing by', '+' + (U.winter && (g.s.month % 12 >= 10 || g.s.month % 12 < 3) ? U.winter : U.flow)) : '') + r('Elevator wait', g.open(o) ? Math.round(g.waitAt(g.reach(o.f) ? o.f : o.f + 1)) + ' seconds' : 'No elevator');
       const c = g.renovateCost(o); h += `<div class="acts">${o.cond < 95 ? `<button data-a="fix">Renovate, ${short(c)}</button>` : ''}<button data-a="rm" class="danger">Remove${o.sold ? '' : ', get ' + short(g.worth(o.id))}</button></div>`;
     }
     if (h !== infoKey) { infoKey = h; box.innerHTML = h; } box.hidden = false;
@@ -140,10 +140,15 @@
     else if (!has('homes')) h = ['Add apartments', 'Residents and companies are separate markets, so build for both. Higher floors earn more.'];
     else if (!has('shop')) h = ['Use the street', 'A hot dog stand or shop on floors 1 to 3 catches people walking by.'];
     else if (u.length > 14 && !u.some(x => x.type === 'maintenance')) h = ['Hire a maintenance crew', 'Units wear out without one. Each crew covers 15 floors up and down.'];
+    else if (s.stars >= 2 && u.length > 18 && !u.some(x => x.f < 1)) h = ['Dig down', `There are ${g.T.below} levels under the street. Shops, clubs, gyms and pools can go there, and a Pedway or CTA connection brings them customers.`];
     else if (g.T.floors > 40 && top >= 24 && !s.shafts.some(e => e.kind === 'express')) h = ['Going higher', 'Local elevators stop at 30 floors. Run an express beside it, add a sky lobby at the top, and start a new local elevator from that floor.'];
     const t = h && !hushed.has(h[0]) ? `<button class="x plain" aria-label="Hide this tip">×</button><b>${h[0]}</b>${h[1]}` : ''; if ($('hint').dataset.h !== t) { $('hint').dataset.h = t; $('hint').innerHTML = t; } $('hint').hidden = !t || s.cash < 0 || (innerWidth <= 760 && !$('info').hidden);
   }
   function toast(n, ms) { const d = document.createElement('div'); d.className = 'toast ' + n.tone; if (n.title) { const b = document.createElement('b'); b.textContent = n.title; d.append(b); } d.append(n.text); $('toasts').append(d); while ($('toasts').children.length > 4) $('toasts').firstChild.remove(); setTimeout(() => d.remove(), ms || 7000); }
+
+  function tell() { for (const n of g.news.splice(0)) { if (n.egg) surprise(n.egg); if (n.text) toast(n); } }
+  function surprise(kind) { if (view.egg) return; view.play(kind); if (view.egg && !view.still && playing()) tunes.egg(kind); }
+  let typed = ''; // type a magic word to see one early; it changes nothing in the game
 
   /* ---------- dialogs ---------- */
   let wasSpeed = 1;
@@ -158,7 +163,7 @@
     const worn = s.units.filter(u => u.cond < 60), cost = worn.reduce((a, u) => a + g.renovateCost(u), 0);
     dialog(`<h2>Finances</h2>${r('Cash', usd(s.cash))}${r('Mortgage left', usd(s.loan))}${r('Loan rate', Math.round(s.rate * 100) + '% a year')}<h3>Money in, at today’s pace</h3>${part(F.in)}<h3>Money out</h3>${part(F.out)}${r('Each month', usd(F.net), 'total')}${L ? r(`Actual result, ${MONTHS[L.month % 12]}`, usd(L.net)) + (L.build ? r('Spent on building that month', usd(L.build)) : '') : ''}${chart}
       <div class="acts">${s.loan > 0 ? `<button id="pay1" ${s.cash < 100000 ? 'disabled' : ''}>Pay $100,000 off mortgage</button><button id="pay2" ${s.cash < s.loan ? 'disabled' : ''}>Pay it all off</button>` : ''}${worn.length ? `<button id="fixall">Renovate ${worn.length} worn unit${worn.length > 1 ? 's' : ''}, ${short(cost)}</button>` : ''}</div>`);
-    const on = (id, f) => { const b = $(id); if (b) b.onclick = () => { act(f()); g.news.splice(0).forEach(n => toast(n)); money(); }; }; on('pay1', () => g.payLoan(100000)); on('pay2', () => g.payLoan(s.loan)); on('fixall', () => g.renovate(worn.map(u => u.id)));
+    const on = (id, f) => { const b = $(id); if (b) b.onclick = () => { act(f()); tell(); money(); }; }; on('pay1', () => g.payLoan(100000)); on('pay2', () => g.payLoan(s.loan)); on('fixall', () => g.renovate(worn.map(u => u.id)));
   }
   function menu() {
     dialog(`<h2>${g.T.name}</h2><p>${g.T.address} Opened ${g.T.opened}.</p><div class="acts" style="flex-direction:column"><button class="main" data-x>Keep playing</button><button id="mHelp">How to play</button><button id="mShare">Share</button><fieldset class="snd"><legend>Sound</legend><label><input type="checkbox" id="sMusic" ${tunes.music && !muted ? 'checked' : ''}> Music</label><label><input type="checkbox" id="sCity" ${tunes.city && !muted ? 'checked' : ''}> City sounds</label><label>Volume <input type="range" id="sVol" min="0" max="100" value="${Math.round(tunes.volume * 100)}"></label></fieldset>${embedded ? '<button id="mTab">Open in its own tab</button>' : ''}<button id="mFull">Full screen</button><button id="mQuit">Save and choose a tower</button></div>`);
@@ -167,7 +172,7 @@
     $('mFull').onclick = () => { shut(); const el = document.documentElement, q = document.fullscreenElement ? document.exitFullscreen() : el.requestFullscreen ? el.requestFullscreen() : Promise.reject(); Promise.resolve(q).catch(() => toast({ tone: 'bad', title: 'Full screen isn’t available', text: 'This browser or page doesn’t allow it.' })); };
   }
   function help() {
-    dialog(`<h2>How to play</h2><p>Fill the tower with things that earn more than they cost. Rents and prices are fixed, so where you build is what counts.</p><h3>Earning</h3><ul><li>Offices and homes pay rent every month. Higher floors pay more.</li><li>Condos pay once, then cost slightly more than their dues.</li><li>Shops live on foot traffic: the street, sky lobbies and busy floors.</li></ul><h3>Keeping tenants</h3><ul><li>Long elevator waits, noise and worn-out rooms drive people away. Select any unit to see why it is happy or not.</li><li>Local elevators span 30 floors. To go higher, run an express to a sky lobby and start a new local there.</li><li>Pools, gyms, shops and food lift the mood of floors nearby.</li></ul><h3>Losing the tower</h3><ul><li>If cash is below zero for three month-ends in a row, the bank forecloses. You then have six months before it sells the tower to a developer.</li></ul><h3>Controls</h3><ul><li>Scroll or drag to move. Pinch, or hold Ctrl and scroll, to zoom.</li><li>Click to build one, drag to build many. Undo with Ctrl+Z until the month ends.</li><li>Space pauses. Keys 1, 2 and 3 set the speed. Esc stops building. M turns sound on or off.</li></ul><div class="acts"><button class="main" data-x>Got it</button></div>`);
+    dialog(`<h2>How to play</h2><p>Fill the tower with things that earn more than they cost. Rents and prices are fixed, so where you build is what counts.</p><h3>Earning</h3><ul><li>Offices and homes pay rent every month. Higher floors pay more.</li><li>Condos pay once, then cost slightly more than their dues.</li><li>Shops live on foot traffic: the street, sky lobbies and busy floors.</li></ul><h3>Below the street</h3><ul><li>Shops, malls, clubs, gyms and pools can go underground, which saves the floors with a view.</li><li>A Pedway connection goes on B1 and a CTA connection on B3 or deeper. Both bring in shoppers and please tenants.</li><li>Escalators link two floors and carry shoppers between them. People walk to floors B2 through 3 and ride up to four escalators beyond that.</li></ul><h3>Keeping tenants</h3><ul><li>Long elevator waits, noise and worn-out rooms drive people away. Select any unit to see why it is happy or not.</li><li>Local elevators span 30 floors. To go higher, run an express to a sky lobby and start a new local there.</li><li>Pools, gyms, shops and food lift the mood of floors nearby.</li></ul><h3>Losing the tower</h3><ul><li>If cash is below zero for three month-ends in a row, the bank forecloses. You then have six months before it sells the tower to a developer.</li></ul><h3>Controls</h3><ul><li>Scroll or drag to move. Pinch, or hold Ctrl and scroll, to zoom.</li><li>Click to build one, drag to build many. Undo with Ctrl+Z until the month ends.</li><li>Space pauses. Keys 1, 2 and 3 set the speed. Esc stops building. M turns sound on or off.</li></ul><div class="acts"><button class="main" data-x>Got it</button></div>`);
   }
   function sold() {
     const o = g.s.over, r = (a, b, c) => `<div class="row ${c || ''}"><span>${a}</span><span>${b}</span></div>`; save(); setSpeed(0);
@@ -181,23 +186,23 @@
   /* ---------- pointer ---------- */
   const cv = $('view'), fingers = new Map(); let pinch = null, moved = false;
   function shaftAt(c, f, from) { // from: the floor a drag began on, or null for a single click
-    const max = SHAFTS[tool].maxSpan; let a, b; if (from !== null && from !== f) { a = Math.min(from, f); b = Math.max(from, f); } else { b = f < 2 ? 10 : f; if (tool === 'express' || b <= max) a = 1; else { const lob = [...g.lobbies].filter(l => l < b && b - l < max).sort((p, q) => q - p)[0]; a = lob || b - max + 1; } }
+    const max = SHAFTS[tool].maxSpan; let a, b; if (from !== null && from !== f) { a = Math.min(from, f); b = Math.max(from, f); } else if (f < 1) { a = f; b = 1; } else { b = f < 2 ? 10 : f; if (tool === 'express' || b <= max) a = 1; else { const lob = [...g.lobbies].filter(l => l < b && b - l < max).sort((p, q) => q - p)[0]; a = lob || b - max + 1; } }
     return [a, Math.min(b, g.T.floors)];
   }
   function plan(px, py) {
-    const [c, f0] = view.cell(px, py), f = Math.max(1, Math.min(g.T.floors, f0)), tag = $('tag'); let boxes = [], text = '', ok = true, go = null;
-    if (SHAFTS[tool]) { const col = drag ? drag.c : c - 1 < 0 ? 0 : c, [a, b] = shaftAt(col, f, drag && drag.f !== f ? drag.f : null), r = g.canShaft(tool, col, a, b), cost = g.shaftCost(tool, b - a + 1, 2), p = g.purse(cost); ok = r.ok && p.ok; boxes = [{ c: col, f: a, f1: b, w: 2 }]; text = ok ? `Floors ${a} to ${b}, ${usd(cost)}` : r.why || p.why; go = () => g.buildShaft(tool, col, a, b); }
+    const [c, f0] = view.cell(px, py), f = Math.max(g.lo, Math.min(g.T.floors, f0)), tag = $('tag'); let boxes = [], text = '', ok = true, go = null;
+    if (SHAFTS[tool]) { const col = drag ? drag.c : c - 1 < 0 ? 0 : c, [a, b] = shaftAt(col, f, drag && drag.f !== f ? drag.f : null), r = g.canShaft(tool, col, a, b), cost = g.shaftCost(tool, b - a + 1, 2), p = g.purse(cost); ok = r.ok && p.ok; boxes = [{ c: col, f: a, f1: b, w: 2 }]; text = ok ? `Floors ${floorName(a)} to ${floorName(b)}, ${usd(cost)}` : r.why || p.why; go = () => g.buildShaft(tool, col, a, b); }
     else {
       const U = UNITS[tool], start = drag ? drag.snap : g.snap(tool, c, f), dragging = drag && (Math.abs(c - drag.c) >= U.w || f !== drag.f);
       if (dragging) { const left = c < drag.c ? c : start, right = c < drag.c ? start + U.w - 1 : Math.max(c, start + U.w - 1), list = g.fill(tool, left, drag.f, right, f); ok = list.length > 0 && g.purse(0).ok; boxes = ok ? list.map(q => ({ type: q[0], c: q[1], f: q[2] })) : [{ type: tool, c: start, f: drag.f }]; const why2 = g.canPlace(tool, start, drag.f), p = g.purse(U.cost); text = ok ? `${list.length} × ${U.name}, ${usd(list.length * U.cost)}` : !p.ok ? p.why : why2.why || 'No room here'; go = () => g.buildMany(list); }
-      else { const ff = drag ? drag.f : f, r = g.canPlace(tool, start, ff), p = g.purse(U.cost); ok = r.ok && p.ok; boxes = [{ type: tool, c: start, f: ff }]; text = ok ? `Floor ${ff}, ${usd(U.cost)}${g.reach(ff) ? '' : '. No elevator here yet'}` : r.why || p.why; go = () => g.build(tool, start, ff); }
+      else { const ff = drag ? drag.f : f, r = g.canPlace(tool, start, ff), p = g.purse(U.cost); ok = r.ok && p.ok; boxes = [{ type: tool, c: start, f: ff }]; text = ok ? `Floor${U.h > 1 ? `s ${floorName(ff)} and ${floorName(ff + 1)}` : ' ' + floorName(ff)}, ${usd(U.cost)}${tool === 'escalator' ? g.reach(ff) || g.reach(ff + 1) ? '' : '. Not connected yet' : g.open({ type: tool, f: ff }) ? '' : '. No elevator here yet'}` : r.why || p.why; go = () => g.build(tool, start, ff); }
     }
     ghost = { tool: true, boxes, ok }; tag.hidden = false; tag.textContent = text; tag.className = ok ? '' : 'no'; const w = tag.offsetWidth; tag.style.left = Math.max(4, Math.min(innerWidth - w - 4, px + 16)) + 'px'; tag.style.top = Math.max(56, py - 40) + 'px'; return { ok, go, text };
   }
   cv.addEventListener('pointerdown', e => {
     cv.focus({ preventScroll: true }); try { cv.setPointerCapture(e.pointerId); } catch (x) { /* pointer already gone */ } fingers.set(e.pointerId, [e.clientX, e.clientY]); moved = false;
     if (fingers.size === 2) { drag = null; const [a, b] = [...fingers.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2 }; ghost = tool ? { tool: true } : null; $('tag').hidden = true; return; }
-    if (tool && e.button === 0) { const [c, f0] = view.cell(e.clientX, e.clientY), f = Math.max(1, Math.min(g.T.floors, f0)); drag = { c: SHAFTS[tool] ? Math.max(0, c) : c, f, snap: SHAFTS[tool] ? 0 : g.snap(tool, c, f) }; plan(e.clientX, e.clientY); } else drag = { pan: true, x: e.clientX, y: e.clientY };
+    if (tool && e.button === 0) { const [c, f0] = view.cell(e.clientX, e.clientY), f = Math.max(g.lo, Math.min(g.T.floors, f0)); drag = { c: SHAFTS[tool] ? Math.max(0, c) : c, f, snap: SHAFTS[tool] ? 0 : g.snap(tool, c, f) }; plan(e.clientX, e.clientY); } else drag = { pan: true, x: e.clientX, y: e.clientY };
   });
   cv.addEventListener('pointermove', e => {
     mouse = [e.clientX, e.clientY]; if (fingers.has(e.pointerId)) fingers.set(e.pointerId, mouse);
@@ -215,11 +220,11 @@
   const mid = k => { const p = pads(); view.zoomAt((innerWidth + p.l - p.r) / 2, (innerHeight + p.t - p.b) / 2, k); }; $('zin').onclick = () => mid(1.35); $('zout').onclick = () => mid(1 / 1.35); $('fit').onclick = () => view.fit(pads());
   $('mood').onclick = () => { view.mood = !view.mood; $('mood').setAttribute('aria-pressed', view.mood); if (view.mood) toast({ tone: 'info', title: 'Mood view', text: 'Green is happy or busy, red is unhappy or quiet, gray has no rating.' }, 4000); };
   $('sound').onclick = mute;
-  const jump = e => { const b = $('map').getBoundingClientRect(); view.cam.y = -(1 - (e.clientY - b.top) / b.height) * g.T.floors * A.FH; view.limit(); }; $('map').onpointerdown = e => { $('map').setPointerCapture(e.pointerId); jump(e); }; $('map').onpointermove = e => { if (e.buttons) jump(e); };
+  const jump = e => { const b = $('map').getBoundingClientRect(); view.cam.y = view.mapY((e.clientY - b.top) / b.height); view.limit(); }; $('map').onpointerdown = e => { $('map').setPointerCapture(e.pointerId); jump(e); }; $('map').onpointermove = e => { if (e.buttons) jump(e); };
   addEventListener('keydown', e => {
     const k = e.key.toLowerCase(); if (!g && k === 'm' && !$('dlg').open && !e.ctrlKey && !e.metaKey) return $('hSound').click(); if (!g || $('dlg').open || $('game').hidden) return;
     if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); if (g.undo()) { toast({ tone: 'info', title: 'Undone', text: 'You got the full cost back.' }, 2200); hud(true); } else toast({ tone: 'info', title: 'Nothing to undo', text: 'You can undo your last build until the month ends.' }, 2600); return; }
-    if (e.ctrlKey || e.metaKey || e.altKey) return; const step = 90 / view.cam.z;
+    if (e.ctrlKey || e.metaKey || e.altKey) return; if (k.length === 1) { typed = (typed + k).slice(-7); if (typed === 'ketchup') surprise('dog'); if (typed === 'chopper') surprise('heli'); } const step = 90 / view.cam.z;
     if (k === ' ' && e.target.tagName === 'BUTTON') return;
     const f = { m: mute, ' ': () => setSpeed(speed ? 0 : 1), 1: () => setSpeed(1), 2: () => setSpeed(2), 3: () => setSpeed(4), escape: () => { if (tool) pickTool(null); else { sel = null; info(); } }, arrowup: () => view.cam.y -= step, arrowdown: () => view.cam.y += step, arrowleft: () => view.cam.x -= step, arrowright: () => view.cam.x += step, '+': () => mid(1.25), '=': () => mid(1.25), '-': () => mid(0.8) }[k]; if (f) { e.preventDefault(); f(); view.limit(); }
   });
@@ -230,7 +235,7 @@
   function frame(now) {
     requestAnimationFrame(frame); const real = (now - last) / 1000, dt = Math.min(0.1, real); last = now; if (!$('title').hidden) return animateTitle(dt); if (!g || $('game').hidden) return;
     acc += dt * speed; const wk = RULES.monthSeconds / RULES.weeks; let ticked = false;
-    while (acc >= wk && !g.s.over) { acc -= wk; const m = g.s.month, had = g.s.landmark; g.week(); ticked = true; g.news.splice(0).forEach(n => toast(n)); if (g.s.over) { hud(true); sold(); break; } if (g.s.month !== m) save(); if (g.s.landmark && !had) landmark(); }
+    while (acc >= wk && !g.s.over) { acc -= wk; const m = g.s.month, had = g.s.landmark; g.week(); ticked = true; tell(); if (g.s.over) { hud(true); sold(); break; } if (g.s.month !== m) save(); if (g.s.landmark && !had) landmark(); }
     slow += real; if (ticked || slow > 0.5) { slow = 0; hud(); }
     view.draw(dt, ghost, sel ? g.byId.get(sel) : null);
   }

@@ -1,7 +1,7 @@
 /* Draws the world: sky, city, tower, rooms, people. Reads the game, never changes it. */
 (function (root) {
   'use strict';
-  const CT = root.CT, { UNITS } = CT, A = CT.Art, { CW, FH, hash } = A;
+  const CT = root.CT, { UNITS } = CT, A = CT.Art, { CW, FH, GAP, top, hash } = A;
   const lerp = (a, b, t) => a + (b - a) * t, clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)), mix = (a, b, t) => { a = hex(a); b = hex(b); return '#' + a.map((v, i) => Math.round(lerp(v, b[i], t)).toString(16).padStart(2, '0')).join(''); };
   // hour, top of sky, horizon, far city, near city, night amount
@@ -14,11 +14,12 @@
     resize() { const d = Math.min(2, root.devicePixelRatio || 1), b = this.cv.getBoundingClientRect(); this.d = d; this.W = this.cv.width = Math.max(1, Math.round(b.width * d)); this.H = this.cv.height = Math.max(1, Math.round(b.height * d)); }
     use(game) { this.g = game; this.T = game.T; }
     /* pad is space the panels cover, in CSS pixels */
-    fit(pad) { const T = this.T, w = this.W / this.d - pad.l - pad.r, h = this.H / this.d - pad.t - pad.b, extra = T.id === 'tribune' ? 150 : 540, tall = T.floors * FH + extra + 60; this.pad = pad; this.minZ = Math.min(w / (T.width * CW + 60), h / tall); this.cam.z = this.minZ; this.cam.x = T.width * CW / 2 - (pad.l - pad.r) / 2 / this.cam.z; this.cam.y = -(tall / 2 - 60) - (pad.t - pad.b) / 2 / this.cam.z; }
-    street(pad) { this.fit(pad); const w = this.W / this.d - pad.l - pad.r; let z = this.cam.z = clamp((w - 60) / (this.T.width * CW + 30), 0.7, 1.5); if (z * this.d >= 1) this.cam.z = Math.floor(z * this.d * 2) / 2 / this.d; z = this.cam.z; this.cam.x = this.T.width * CW / 2 - (pad.l - pad.r) / 2 / z; const h = this.H / this.d; this.cam.y = -(h / 2 - pad.b - 60) / z; }
-    limit() { const c = this.cam, T = this.T; c.z = clamp(c.z, this.minZ * 0.8, 4); c.x = clamp(c.x, -260, T.width * CW + 260); c.y = clamp(c.y, -T.floors * FH - 560, 60); }
+    fit(pad) { const T = this.T, w = this.W / this.d - pad.l - pad.r, h = this.H / this.d - pad.t - pad.b, extra = T.id === 'tribune' ? 150 : 540, under = this.depth() + 14, tall = T.floors * FH + extra + under; this.pad = pad; this.minZ = Math.min(w / (T.width * CW + 60), h / tall); this.cam.z = this.minZ; this.cam.x = T.width * CW / 2 - (pad.l - pad.r) / 2 / this.cam.z; this.cam.y = -(tall / 2 - under) - (pad.t - pad.b) / 2 / this.cam.z; }
+    depth() { return GAP + this.T.below * FH; }
+    street(pad) { this.fit(pad); const w = this.W / this.d - pad.l - pad.r; let z = this.cam.z = clamp((w - 60) / (this.T.width * CW + 30), 0.7, 1.5); if (z * this.d >= 1) this.cam.z = Math.floor(z * this.d * 2) / 2 / this.d; z = this.cam.z; this.cam.x = this.T.width * CW / 2 - (pad.l - pad.r) / 2 / z; const h = this.H / this.d; this.cam.y = -(h / 2 - pad.b - clamp((this.depth() + 14) * z, 60, h * 0.27)) / z; }
+    limit() { const c = this.cam, T = this.T; c.z = clamp(c.z, this.minZ * 0.8, 4); c.x = clamp(c.x, -260, T.width * CW + 260); c.y = clamp(c.y, -T.floors * FH - 560, this.depth() + 60); }
     world(px, py) { const c = this.cam; return [(px - this.W / this.d / 2) / c.z + c.x, (py - this.H / this.d / 2) / c.z + c.y]; }
-    cell(px, py) { const [x, y] = this.world(px, py); return [Math.floor(x / CW), Math.floor(-y / FH) + 1]; }
+    cell(px, py) { const [x, y] = this.world(px, py); return [Math.floor(x / CW), A.floorAt(y)]; }
     zoomAt(px, py, k) { const [a, b] = this.world(px, py); this.cam.z = clamp(this.cam.z * k, this.minZ * 0.8, 4); const [c, e] = this.world(px, py); this.cam.x += a - c; this.cam.y += b - e; this.limit(); }
 
     tint(s, col, key) { const id = key; let t = this.tints.get(id); if (!t || t.col !== col) { t = t || { c: A.canvas(s.w, s.h) }; const x = t.c.getContext('2d'); x.globalCompositeOperation = 'source-over'; x.clearRect(0, 0, s.w, s.h); x.drawImage(s.m, 0, 0); x.globalCompositeOperation = 'source-in'; x.fillStyle = col; x.fillRect(0, 0, s.w, s.h); x.globalCompositeOperation = 'source-over'; x.drawImage(s.sh, 0, 0); t.col = col; this.tints.set(id, t); } return t.c; }
@@ -27,7 +28,7 @@
       const x = this.x, { W, H, d, cam, g, T } = this; this.time += dt; if (!this.still) this.clock = (this.clock + dt * 24 / 90) % 24;
       const hour = this.clock, month = g.s.month % 12, winter = month === 11 || month < 2, t = this.time;
       const q = Math.floor(hour * 12); if (q !== this.skyQ) { this.skyQ = q; this.sky = skyAt(q / 12); } const sky = this.sky, night = sky.night;
-      const Z = cam.z * d, ox = W / 2 - cam.x * Z, oy = H / 2 - cam.y * Z, gy = oy; // gy: ground on screen
+      const jolt = this.egg ? CT.Eggs.jolt(this) : 0, Z = cam.z * d, ox = W / 2 - cam.x * Z + jolt * d, oy = H / 2 - cam.y * Z + Math.abs(jolt) * d, gy = oy; // gy: ground on screen
       x.setTransform(1, 0, 0, 1, 0, 0); x.imageSmoothingEnabled = false; const P = 2 * d, sh = Math.ceil(H / P); // sky pixels are two screen points wide
       if (this.skyFor !== q + ':' + sh) { this.skyFor = q + ':' + sh; this.skyTile = A.canvas(Math.ceil(W / P / 4) * 4, sh); const k = this.skyTile.getContext('2d'); k.fillStyle = k.createPattern(A.skyStrip(sh, [[0, sky.top], [0.6, mix(sky.top, sky.low, 0.55)], [1, sky.low]], 14), 'repeat'); k.fillRect(0, 0, this.skyTile.width, sh); }
       x.drawImage(this.skyTile, 0, 0, this.skyTile.width * P, sh * P); const snap = n => Math.round(n / P) * P;
@@ -43,46 +44,73 @@
 
       x.setTransform(Z, 0, 0, Z, ox, oy); x.imageSmoothingEnabled = Z < 1;
       const [l, tp] = [(-ox) / Z, (-oy) / Z], r = (W - ox) / Z, bt = (H - oy) / Z, R = (a, b, w, h, c) => { x.fillStyle = c; x.fillRect(a, b, w, h); }, TW = T.width * CW;
-      if (bt > -90) this.back(R, l, r, t, night, winter);
+      if (bt > -90) this.back(R, l, r, t, night, winter); if (this.egg) CT.Eggs.draw(this, 'behind', night);
       // tower
       const f0 = clamp(Math.floor(-bt / FH), 1, T.floors), f1 = clamp(Math.ceil(-tp / FH) + 1, 1, T.floors);
       A.shell(x, T, f0, f1);
-      for (let f = f0; f <= f1; f++) { A.bareFloor(x, T, f); if (ghost && ghost.tool) { const [a, z] = T.span(f); x.fillStyle = 'rgba(143,208,238,.2)'; for (let c = a; c <= z; c++) x.fillRect(c * CW, -f * FH, 1, FH - 3); } }
+      const bare = (a, b) => { for (let f = a; f <= b; f++) { A.bareFloor(x, T, f); if (ghost && ghost.tool) { const [c0, z] = T.span(f); x.fillStyle = 'rgba(143,208,238,.2)'; for (let c = c0; c <= z; c++) x.fillRect(c * CW, top(f), 1, FH - 3); } } };
+      bare(f0, f1);
       // rooms
-      const people = Z >= 0.8;
-      for (const u of g.s.units) {
-        if (u.f < f0 || u.f > f1) continue; const U = UNITS[u.type], k = U.kind, w = U.w * CW, px = u.c * CW, y = -u.f * FH, h = hash(u.id);
-        const up = k === 'homes' || k === 'hotel' ? inHours(hour, 6 + h, 8.5) || inHours(hour, 16 + h * 2, 22 + h * 2.5 > 24 ? h * 2.5 - 2 : 22 + h * 1.9) : k === 'office' ? inHours(hour, 7 + h * 1.5, 17.5 + h * 3) : u.type === 'blues' ? inHours(hour, 16, 3) : inHours(hour, 7, 22.5 + h);
-        const state = !u.occ && k !== 'service' ? 'vacant' : night < 0.45 ? 'day' : up ? 'lit' : 'dark';
-        x.drawImage(A.room(u.type, u.id % 4, state), px, y);
-        if (u.cond < 60 && state !== 'vacant') { x.fillStyle = `rgba(74,52,30,${(60 - u.cond) / 130})`; x.fillRect(px, y, w, 23); x.fillStyle = 'rgba(30,20,12,.6)'; for (let i = 0; i < 4; i++) x.fillRect(px + hash(u.id * 9 + i) * (w - 5), y + 1 + hash(u.id * 5 + i) * 12, 4, 1); }
-        if (people && state !== 'vacant' && up) this.folk(u, U, px, y, w, t);
-        if (!g.reach(u.f)) { R(px + 2, y + 2, 9, 9, '#f2b632'); R(px + 6, y + 3, 2, 4, '#23283a'); R(px + 6, y + 8, 2, 2, '#23283a'); }
-      }
+      const lit = { hour, night, t, people: Z >= 0.8 }; this.rooms(x, R, f0, f1, lit);
       for (const e of g.s.shafts) if (e.f1 >= f0 - 1 && e.f0 <= f1 + 1) this.shaft(e, x, R, f0, f1, t);
       A.braces(x, T, ghost && ghost.tool ? 0.1 : 0.3); A.crown(x, T, t, night);
-      if (this.mood) for (const u of g.s.units) if (u.f >= f0 && u.f <= f1) { const k = UNITS[u.type].kind, m = k === 'shop' ? clamp(g.traffic(u) / UNITS[u.type].need, 0, 1) * 100 : u.sat, rated = u.occ && k !== 'service' && k !== 'deck'; x.fillStyle = rated ? `hsla(${clamp((m - 30) * 2.6, 0, 125)},75%,45%,.72)` : 'rgba(20,24,32,.72)'; x.fillRect(u.c * CW + 1, -u.f * FH + 1, UNITS[u.type].w * CW - 2, 22); }
+      if (this.mood) this.moods(x, f0, f1);
+      if (this.egg) CT.Eggs.draw(this, 'front', night);
       if (bt > -60) this.front(R, l, r, t, night, winter, month);
-      if (selected) { const s = selected, w = s.kind ? 2 : UNITS[s.type].w, top = s.kind ? s.f1 : s.f, bot = s.kind ? s.f0 : s.f; x.strokeStyle = '#fff'; x.lineWidth = 2 / Math.max(0.6, cam.z); x.strokeRect(s.c * CW, -top * FH, w * CW, (top - bot + 1) * FH); const a = s.type && UNITS[s.type].range; if (a) this.range(x, s.f, a); }
-      if (ghost && ghost.boxes) { for (const b of ghost.boxes) { x.globalAlpha = 0.75; if (b.type) x.drawImage(A.room(b.type, 0, 'day'), b.c * CW, -b.f * FH); x.globalAlpha = 1; x.fillStyle = ghost.ok ? 'rgba(80,220,150,.28)' : 'rgba(235,60,60,.45)'; const w = (b.type ? UNITS[b.type].w : b.w || 2) * CW, h = ((b.f1 || b.f) - b.f + 1) * FH; x.fillRect(b.c * CW, -(b.f1 || b.f) * FH, w, h); x.strokeStyle = ghost.ok ? '#6ff0b4' : '#ff7a7a'; x.lineWidth = 1.5 / Math.min(1.5, cam.z); x.strokeRect(b.c * CW, -(b.f1 || b.f) * FH, w, h); } const b = ghost.boxes[0]; if (b && b.type && UNITS[b.type].range) this.range(x, b.f, UNITS[b.type].range); }
+      if (bt > GAP) this.under(x, R, l, r, lit, bare);
+      if (selected) { const s = selected, w = s.kind ? 2 : UNITS[s.type].w, hi = s.kind ? s.f1 : s.f + (UNITS[s.type].h || 1) - 1, bot = s.kind ? s.f0 : s.f; x.strokeStyle = '#fff'; x.lineWidth = 2 / Math.max(0.6, cam.z); x.strokeRect(s.c * CW, top(hi), w * CW, top(bot) + FH - top(hi)); const a = s.type && UNITS[s.type].range; if (a) this.range(x, s.f, a); }
+      if (ghost && ghost.boxes) { for (const b of ghost.boxes) { x.globalAlpha = 0.75; const hi = b.f1 || b.f + (b.type && UNITS[b.type].h || 1) - 1, y1 = top(hi); if (b.type) this.slices(x, A.room(b.type, this.look(b), 'day'), b); x.globalAlpha = 1; x.fillStyle = ghost.ok ? 'rgba(80,220,150,.28)' : 'rgba(235,60,60,.45)'; const w = (b.type ? UNITS[b.type].w : b.w || 2) * CW, h = top(b.f) + FH - y1; x.fillRect(b.c * CW, y1, w, h); x.strokeStyle = ghost.ok ? '#6ff0b4' : '#ff7a7a'; x.lineWidth = 1.5 / Math.min(1.5, cam.z); x.strokeRect(b.c * CW, y1, w, h); } const b = ghost.boxes[0]; if (b && b.type && UNITS[b.type].range) this.range(x, b.f, UNITS[b.type].range); }
       // floor numbers, then weather
       x.setTransform(1, 0, 0, 1, 0, 0); x.font = `600 ${11 * d}px Barlow, sans-serif`; x.textAlign = 'right'; x.textBaseline = 'middle'; const every = FH * cam.z > 18 ? 1 : FH * cam.z > 7 ? 5 : 10;
-      for (let f = f0; f <= f1; f++) if (f % every === 0 || f === 1) { const lx = ox + A.walls(T, f)[0] * Z - 6 * d, ly = oy - (f - 0.5) * FH * Z; x.fillStyle = 'rgba(8,14,26,.6)'; x.fillRect(lx - 22 * d, ly - 7 * d, 25 * d, 14 * d); x.fillStyle = '#e9f1f6'; x.fillText(f, lx, ly + d * 0.5); }
+      for (let f = every < 10 && bt > GAP ? 1 - T.below : f0; f <= f1; f++) if (f < 1 || (f >= f0 && (f % every === 0 || f === 1))) { const lx = ox + (f < 1 ? T.span(1)[0] * CW - 8 : A.walls(T, f)[0]) * Z - 6 * d, ly = oy + (top(f) + FH / 2) * Z; if (f < 1 && every > 1 && f % 2) continue; x.fillStyle = 'rgba(8,14,26,.6)'; x.fillRect(lx - 22 * d, ly - 7 * d, 25 * d, 14 * d); x.fillStyle = '#e9f1f6'; x.fillText(CT.floorName(f), lx, ly + d * 0.5); }
       if (winter || g.s.effects.some(e => e.id === 'blizzard')) { const n = g.s.effects.some(e => e.id === 'blizzard') ? 420 : 110; x.fillStyle = 'rgba(255,255,255,.85)'; for (let i = 0; i < n; i++) { const s = hash(i) > 0.6 ? P : P / 2, sp = 30 + hash(i * 3) * 50, y = (hash(i * 5) * H + (this.still ? 0 : t * sp * d)) % H; if (y < gy) x.fillRect(snap((hash(i * 7) * W + (this.still ? 0 : t * sp * 0.5 * d)) % W), snap(y), s, s); } }
     }
-    range(x, f, n) { const lo = Math.max(1, f - n), hi = Math.min(this.T.floors, f + n); x.strokeStyle = '#8fd0ee'; x.setLineDash([8, 6]); x.lineWidth = 2; x.strokeRect(-14, -hi * FH, this.T.width * CW + 28, (hi - lo + 1) * FH); x.setLineDash([]); }
-    folk(u, U, px, y, w, t) {
-      const n = U.kind === 'office' ? Math.min(6, Math.ceil(U.pop * 0.5)) : U.kind === 'deck' ? 9 : u.type === 'blues' ? 6 : u.type === 'restaurant' ? 5 : u.type === 'pool' || u.type === 'skylobby' ? 3 : U.kind === 'service' ? 2 : U.kind === 'shop' ? 2 : 1 + (u.id % 2);
-      for (let i = 0; i < n; i++) { const s = hash(u.id * 31 + i * 7); if (u.type === 'pool' && i) { const q = 18 + ((s * w + t * 6) % (w - 40)); this.x.fillStyle = '#d9a06f'; this.x.fillRect(px + q, y + 15, 4, 3); continue; }
+    /* Which version of a room to draw: a color scheme, the station's name, or a windowless pool. */
+    look(u) { return u.type === 'cta' ? Object.keys(CT.TOWERS).indexOf(this.T.id) : u.type === 'pool' && u.f < 1 ? 4 : (u.id || 0) % 4; }
+    /* Draws a room floor by floor, so a unit can straddle the street. */
+    slices(x, art, u, lo = -99, hi = 999) { const n = UNITS[u.type].h || 1; for (let j = 0; j < n; j++) if (u.f + j >= lo && u.f + j <= hi) x.drawImage(art, 0, (n - 1 - j) * FH, art.width, FH, u.c * CW, top(u.f + j), art.width, FH); }
+    rooms(x, R, lo, hi, { hour, night, t, people }) {
+      for (const u of this.g.s.units) {
+        const U = UNITS[u.type], n = U.h || 1; if (u.f + n - 1 < lo || u.f > hi) continue; const k = U.kind, w = U.w * CW, px = u.c * CW, h = hash(u.id);
+        const up = k === 'homes' || k === 'hotel' ? inHours(hour, 6 + h, 8.5) || inHours(hour, 16 + h * 2, 22 + h * 2.5 > 24 ? h * 2.5 - 2 : 22 + h * 1.9) : k === 'office' ? inHours(hour, 7 + h * 1.5, 17.5 + h * 3) : u.type === 'blues' ? inHours(hour, 16, 3) : u.type === 'cta' || u.type === 'escalator' || u.type === 'pedway' || inHours(hour, 7, 22.5 + h);
+        const state = !u.occ && k !== 'service' ? 'vacant' : night < 0.45 ? 'day' : up ? u.f < 1 ? 'day' : 'lit' : 'dark', open = this.g.open(u);
+        this.slices(x, A.room(u.type, this.look(u), state), u, lo, hi);
+        for (let j = 0; j < n; j++) { const f = u.f + j, y = top(f); if (f < lo || f > hi) continue;
+          if (u.cond < 60 && state !== 'vacant') { x.fillStyle = `rgba(74,52,30,${(60 - u.cond) / 130})`; x.fillRect(px, y, w, 23); x.fillStyle = 'rgba(30,20,12,.6)'; for (let i = 0; i < 4; i++) x.fillRect(px + hash(u.id * 9 + i + j * 50) * (w - 5), y + 1 + hash(u.id * 5 + i + j * 50) * 12, 4, 1); }
+          if (people && state !== 'vacant' && up && open) this.folk(u, U, px, y, w, t, j);
+          if (!open && !j) { R(px + 2, y + 2, 9, 9, '#f2b632'); R(px + 6, y + 3, 2, 4, '#23283a'); R(px + 6, y + 8, 2, 2, '#23283a'); }
+        }
+      }
+    }
+    moods(x, lo, hi) { const g = this.g; for (const u of g.s.units) { const k = UNITS[u.type].kind, m = k === 'shop' ? clamp(g.traffic(u) / UNITS[u.type].need, 0, 1) * 100 : u.sat, rated = u.occ && k !== 'service' && k !== 'deck'; x.fillStyle = rated ? `hsla(${clamp((m - 30) * 2.6, 0, 125)},75%,45%,.72)` : 'rgba(20,24,32,.72)'; for (let f = u.f; f < u.f + (UNITS[u.type].h || 1); f++) if (f >= lo && f <= hi) x.fillRect(u.c * CW + 1, top(f) + 1, UNITS[u.type].w * CW - 2, 22); } }
+    /* Everything below the street: foundation, tunnels, rooms, elevators and the subway. */
+    under(x, R, l, r, lit, bare) {
+      const T = this.T, g = this.g, t = lit.t, lo = 1 - T.below, [a, z] = T.span(1), wl = a * CW - 8, wr = z * CW + 8, sub = g.s.units.find(u => u.type === 'cta'), ped = g.s.units.find(u => u.type === 'pedway');
+      x.save(); x.beginPath(); x.rect(l, GAP, r - l, 2000); x.clip(); A.foundation(x, T);
+      if (ped) { const c = A.pedTunnel(); for (let q = wl; q > l; q -= 64) x.drawImage(c, q - 64, GAP); if (lit.people) for (let i = 0; i < 9; i++) { const s = hash(i + 700), dir = i % 2 ? 1 : -1, q = ((s * 640 + dir * (this.still ? 0 : t) * (10 + s * 9)) % 640 + 640) % 640; A.person(x, wl - 8 - q, GAP + 21, s, !this.still && Math.floor(t * 5 + i) % 2); } }
+      const rail = sub && top(sub.f) + FH; if (sub) { const c = A.subTunnel(); for (let q = wl; q > l; q -= 64) x.drawImage(c, q - 64, rail - 40); for (let q = wr; q < r; q += 64) x.drawImage(c, q, rail - 40); }
+      bare(lo, 0); this.rooms(x, R, lo, 0, lit); for (const e of g.s.shafts) if (e.f0 < 1) this.shaft(e, x, R, lo, 0, t);
+      if (sub && this.g.open(sub) && !this.still) { // a train pulls in, waits and leaves
+        const k = t % 16, len = 3 * 92 + 2, mid = sub.c * CW + 96 - len / 2, far = 900, q = k < 4 ? mid - far * Math.pow(1 - k / 4, 2) : k < 9 ? mid : k < 13 ? mid + far * 1.4 * Math.pow((k - 9) / 4, 2) : null;
+        if (q !== null) { x.save(); x.beginPath(); x.rect(l, rail - 38, wl - l, 36); x.rect(wr, rail - 38, r - wr, 36); x.rect(sub.c * CW + 1, rail - 38, 190, 36); x.clip(); for (let i = 0; i < 3; i++) x.drawImage(A.train(true), Math.round(q + i * 92), rail - 35); x.restore(); }
+      }
+      if (this.mood) this.moods(x, lo, 0); x.restore();
+    }
+    range(x, f, n) { const lo = Math.max(1 - this.T.below, f - n), hi = Math.min(this.T.floors, f + n); x.strokeStyle = '#8fd0ee'; x.setLineDash([8, 6]); x.lineWidth = 2; x.strokeRect(-14, top(hi), this.T.width * CW + 28, top(lo) + FH - top(hi)); x.setLineDash([]); }
+    folk(u, U, px, y, w, t, floor) {
+      if (u.type === 'escalator') { const dir = u.id % 2 ? 1 : -1; for (let i = 0; i < 3; i++) { const k = (((this.still ? 0 : t) * 0.13 * dir + i / 3 + hash(u.id)) % 1 + 1) % 1, lift = k * 24; if ((lift > 21) === !!floor) A.person(this.x, px + 9 + k * 28, y + (floor ? 47 : 21) - lift, hash(u.id * 31 + i + Math.floor(t * 0.13 + i / 3) * 7), false); } return; }
+      if (u.type === 'cta') { if (floor) return; for (let i = 0; i < 9; i++) { const s = hash(u.id * 31 + i * 7), walk = Math.sin(t * (0.2 + s * 0.3) + s * 40); A.person(this.x, px + 10 + (i + 0.5 + walk * 0.4) / 9 * (w - 22), y + 15, s, !this.still && Math.abs(Math.cos(t * (0.2 + s * 0.3) + s * 40)) > 0.5 && Math.floor(t * 5 + i) % 2); } return; }
+      const n = u.type === 'mall' ? 8 : u.type === 'pedway' ? 5 : U.kind === 'office' ? Math.min(6, Math.ceil(U.pop * 0.5)) : U.kind === 'deck' ? 9 : u.type === 'blues' ? 6 : u.type === 'restaurant' ? 5 : u.type === 'pool' || u.type === 'skylobby' ? 3 : U.kind === 'service' ? 2 : U.kind === 'shop' ? 2 : 1 + (u.id % 2);
+      for (let i = 0; i < n; i++) { const s = hash(u.id * 31 + i * 7 + floor * 400); if (u.type === 'mall' && floor && (i + 0.5) / n > 0.3 && (i + 0.5) / n < 0.7) continue; if (u.type === 'pool' && i) { const q = 18 + ((s * w + t * 6) % (w - 40)); this.x.fillStyle = '#d9a06f'; this.x.fillRect(px + q, y + 15, 4, 3); continue; }
         const desk = U.kind === 'office', walk = Math.sin(t * (0.25 + s * 0.3) + s * 40), at = desk ? 3 + ((i + 0.2) / n) * (w - 12) : 5 + (i + 0.5 + walk * 0.45) / n * (w - 14); const moving = !desk && Math.abs(Math.cos(t * (0.25 + s * 0.3) + s * 40)) > 0.35 && Math.floor(t * 5 + s * 9) % 2; A.person(this.x, px + at, y + (desk ? 20 : 23), s, moving, desk); }
     }
     shaft(e, x, R, f0, f1, t) {
       const px = e.c * CW, a = Math.max(e.f0, f0), b = Math.min(e.f1, f1), g = this.g, wait = g.shaftWait.get(e.id) || 0, col = wait < 34 ? '#46c98b' : wait < 52 ? '#f2b632' : '#ec4a4a';
-      if (b >= a) { R(px, -b * FH, 32, (b - a + 1) * FH, '#12132a'); R(px + 4, -b * FH, 3, (b - a + 1) * FH, '#1c1e3a'); R(px + 19, -b * FH, 3, (b - a + 1) * FH, '#1c1e3a'); R(px, -b * FH, 2, (b - a + 1) * FH, e.kind === 'express' ? '#8fd0ee' : '#c9a56a'); R(px + 30, -b * FH, 2, (b - a + 1) * FH, e.kind === 'express' ? '#8fd0ee' : '#c9a56a'); R(px + 15, -b * FH, 2, (b - a + 1) * FH, '#2a303b'); R(px + 8, -b * FH, 1, (b - a + 1) * FH, '#333b48'); R(px + 23, -b * FH, 1, (b - a + 1) * FH, '#333b48');
-        for (let f = a; f <= b; f++) { const s = g.stops(e, f); R(px + 2, -f * FH + 23, 28, 3, s ? '#4a5260' : '#1e242e'); if (s && e.kind === 'express') R(px + 13, -f * FH + 10, 6, 6, '#8fd0ee'); } }
+      const tall = b >= a ? top(a) + FH - top(b) : 0; if (b >= a) { R(px, top(b), 32, tall, '#12132a'); R(px + 4, top(b), 3, tall, '#1c1e3a'); R(px + 19, top(b), 3, tall, '#1c1e3a'); R(px, top(b), 2, tall, e.kind === 'express' ? '#8fd0ee' : '#c9a56a'); R(px + 30, top(b), 2, tall, e.kind === 'express' ? '#8fd0ee' : '#c9a56a'); R(px + 15, top(b), 2, tall, '#2a303b'); R(px + 8, top(b), 1, tall, '#333b48'); R(px + 23, top(b), 1, tall, '#333b48');
+        for (let f = a; f <= b; f++) { const s = g.stops(e, f); R(px + 2, top(f) + 23, 28, 3, s ? '#4a5260' : '#1e242e'); if (s && e.kind === 'express') R(px + 13, top(f) + 10, 6, 6, '#8fd0ee'); } }
       const span = e.f1 - e.f0, n = e.cars - (e.broken ? 1 : 0);
-      for (let i = 0; i < n; i++) { const sp = (e.kind === 'express' ? 9 : 3.2) / Math.max(1, span), k = ((this.still ? 0 : t * sp) + hash(e.id * 17 + i) * 2 + i * 2 / e.cars) % 2, raw = (k < 1 ? k : 2 - k) * span, whole = Math.floor(raw), fr = raw - whole, pos = e.f0 + (e.kind === 'express' ? raw : whole + clamp(fr * 2 - 0.5, 0, 1)); if (pos < f0 - 1 || pos > f1 + 1) continue; const cy = -pos * FH + 4, cx = px + 2 + (i % 2) * 15; x.drawImage(A.sprite('cab', 13, 20, p => { p(0, 0, 13, 20, '#16131f'); p(1, 1, 11, 18, '#8d96ae'); p(1, 1, 11, 1, '#e3e9f6'); p(1, 1, 1, 18, '#c3cbdc'); p(2, 3, 9, 14, '#ffd98a'); p(2, 3, 9, 3, '#fff3c4'); p(2, 13, 9, 4, '#d99f56'); p(1, 17, 11, 2, '#5a6280'); }), cx, cy); if (hash(e.id + i + Math.floor(t / 7)) < clamp(wait / 60, 0.2, 1)) A.person(x, cx + 5, cy + 19, hash(i * 77 + e.id + Math.floor(t / 7))); }
-      R(px + 2, -e.f1 * FH + 1, 28, 4, col); if (e.broken) { R(px + 9, -e.f1 * FH + 8, 14, 12, '#f2b632'); R(px + 15, -e.f1 * FH + 10, 2, 5, '#111'); R(px + 15, -e.f1 * FH + 17, 2, 2, '#111'); }
+      for (let i = 0; i < n; i++) { const sp = (e.kind === 'express' ? 9 : 3.2) / Math.max(1, span), k = ((this.still ? 0 : t * sp) + hash(e.id * 17 + i) * 2 + i * 2 / e.cars) % 2, raw = (k < 1 ? k : 2 - k) * span, whole = Math.floor(raw), fr = raw - whole, pos = e.f0 + (e.kind === 'express' ? raw : whole + clamp(fr * 2 - 0.5, 0, 1)); if (pos < f0 - 1 || pos > f1 + 1) continue; const cy = (pos >= 1 ? -pos * FH : pos <= 0 ? GAP - pos * FH : GAP - pos * (GAP + FH)) + 4, cx = px + 2 + (i % 2) * 15; x.drawImage(A.sprite('cab', 13, 20, p => { p(0, 0, 13, 20, '#16131f'); p(1, 1, 11, 18, '#8d96ae'); p(1, 1, 11, 1, '#e3e9f6'); p(1, 1, 1, 18, '#c3cbdc'); p(2, 3, 9, 14, '#ffd98a'); p(2, 3, 9, 3, '#fff3c4'); p(2, 13, 9, 4, '#d99f56'); p(1, 17, 11, 2, '#5a6280'); }), cx, cy); if (hash(e.id + i + Math.floor(t / 7)) < clamp(wait / 60, 0.2, 1)) A.person(x, cx + 5, cy + 19, hash(i * 77 + e.id + Math.floor(t / 7))); }
+      if (e.f1 !== b) return; const yt = top(e.f1); R(px + 2, yt + 1, 28, 4, col); if (e.broken) { R(px + 9, yt + 8, 14, 12, '#f2b632'); R(px + 15, yt + 10, 2, 5, '#111'); R(px + 15, yt + 17, 2, 2, '#111'); }
     }
     /* Behind the tower: elevated tracks and an L train. */
     back(R, l, r, t, night, winter) {
@@ -108,12 +136,18 @@
     }
     /* Small map of the whole tower. */
     map(cv) {
-      const T = this.T, x = cv.getContext('2d'), h = cv.height, w = cv.width, s = h / T.floors, k = w / T.width, C = { homes: '#6fb1d8', office: '#d9b45c', shop: '#d9604f', hotel: '#b58ad0', deck: '#fff', service: '#6fc79a' }; x.clearRect(0, 0, w, h);
-      for (let f = 1; f <= T.floors; f++) { const [a, z] = T.span(f); x.fillStyle = '#3a4350'; x.fillRect(a * k, h - f * s, (z - a) * k, Math.ceil(s)); }
-      for (const u of this.g.s.units) { x.fillStyle = C[UNITS[u.type].kind]; x.globalAlpha = u.occ || UNITS[u.type].kind === 'service' ? 1 : 0.4; x.fillRect(u.c * k, h - u.f * s, UNITS[u.type].w * k, Math.max(1, s - 0.4)); } x.globalAlpha = 1;
-      for (const e of this.g.s.shafts) { x.fillStyle = '#0c1119'; x.fillRect(e.c * k, h - e.f1 * s, 2 * k, (e.f1 - e.f0 + 1) * s); }
-      const H = this.H / this.d / this.cam.z, top = h + (this.cam.y - H / 2) / FH * s, bot = h + (this.cam.y + H / 2) / FH * s; x.strokeStyle = '#fff'; x.lineWidth = 2; x.strokeRect(1, Math.max(1, top), w - 2, Math.min(h - 1, bot) - Math.max(1, top));
+      const T = this.T, x = cv.getContext('2d'), h = cv.height, w = cv.width, s = h / (T.floors + T.below), k = w / T.width, C = { homes: '#6fb1d8', office: '#d9b45c', shop: '#d9604f', hotel: '#b58ad0', deck: '#fff', service: '#6fc79a' }; x.clearRect(0, 0, w, h);
+      const row = f => (T.floors - f) * s, street = row(0);
+      for (let f = 1 - T.below; f <= T.floors; f++) { const [a, z] = T.span(f); x.fillStyle = f < 1 ? '#4a3a40' : '#3a4350'; x.fillRect(a * k, row(f), (z - a) * k, Math.ceil(s)); }
+      for (const u of this.g.s.units) { const n = UNITS[u.type].h || 1; x.fillStyle = C[UNITS[u.type].kind]; x.globalAlpha = u.occ || UNITS[u.type].kind === 'service' ? 1 : 0.4; x.fillRect(u.c * k, row(u.f + n - 1), UNITS[u.type].w * k, Math.max(1, s * n - 0.4)); } x.globalAlpha = 1;
+      for (const e of this.g.s.shafts) { x.fillStyle = '#0c1119'; x.fillRect(e.c * k, row(e.f1), 2 * k, (e.f1 - e.f0 + 1) * s); }
+      x.fillStyle = '#a5b8c8'; x.fillRect(0, street - 1, w, 2);
+      const at = y => street + (y < 0 ? y : Math.max(0, y - GAP)) / FH * s, H = this.H / this.d / this.cam.z, hi = at(this.cam.y - H / 2), bot = at(this.cam.y + H / 2); x.strokeStyle = '#fff'; x.lineWidth = 2; x.strokeRect(1, Math.max(1, hi), w - 2, Math.min(h - 1, bot) - Math.max(1, hi));
     }
+    /* The height in the world for a point on the map, 0 at its top to 1 at its foot. */
+    mapY(k) { const f = this.T.floors - k * (this.T.floors + this.T.below); return f > 0 ? -f * FH : GAP - f * FH; }
+    /* Starts an Easter egg. */
+    play(kind) { if (!this.still || kind === 'dog') this.egg = CT.Eggs.start(this, kind); }
   }
   CT.View = View;
 })(globalThis);

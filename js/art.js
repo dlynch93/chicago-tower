@@ -1,7 +1,9 @@
 /* Pixel art, all drawn in code. World units: one cell is 16 wide, one floor is 26 tall, y goes up as negative. */
 (function (root) {
   'use strict';
-  const CT = root.CT, CW = 16, FH = 26;
+  const CT = root.CT, CW = 16, FH = 26, GAP = 32; // GAP: the street, between floor 1 and level B1
+  /* Top edge of a floor in world units, and the floor at a height. */
+  const top = f => f > 0 ? -f * FH : GAP - f * FH, floorAt = y => y < 0 ? Math.floor(-y / FH) + 1 : y < GAP ? (y < GAP / 2 ? 1 : 0) : -Math.floor((y - GAP) / FH);
   const hash = n => { n = Math.imul(n ^ 0x5bd1e995, 0x27d4eb2d); n ^= n >>> 15; n = Math.imul(n, 0x85ebca6b); return ((n ^ (n >>> 13)) >>> 0) / 4294967296; };
   const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = Math.max(1, w); c.height = Math.max(1, h); return c; };
   const SHIRT = ['#c8483c', '#3d6fa8', '#e0b04a', '#4d8f6a', '#8a5a9c', '#d9d4c7', '#2f3b52', '#d77a4a'], SKIN = ['#f1c9a5', '#d9a06f', '#a86f45', '#70482f'], HAIR = ['#2b1d16', '#5a3820', '#1a1a1e', '#a9793f', '#8d8d92'];
@@ -36,7 +38,14 @@
     x.drawImage(c, Math.round(px) - 3, Math.round(fy) - 17);
   }
 
+  /* Tiny capital letters, three by five; each digit is a row of pixels. */
+  const FONT = { A: '25755', B: '65656', C: '34443', D: '65556', E: '74647', F: '74644', G: '34553', H: '55755', I: '72227', J: '11152', K: '55655', L: '44447',  O: '25552', P: '65644', Q: '25573', R: '65655', S: '34216', T: '72222', U: '55557', V: '55552', X: '55255', Y: '55222', Z: '71247', '!': '22202' }, WIDE = { M: [5, 17, 27, 21, 17, 17], N: [4, 9, 13, 11, 9, 9], W: [5, 17, 17, 21, 27, 17] }; // wide ones: width, then rows
+  const textWidth = text => [...text].reduce((a, ch) => a + (WIDE[ch] ? WIDE[ch][0] : 3) + 1, -1);
+  function letters(p, text, x, y, col, k = 1) { for (const ch of text) { const w = WIDE[ch], n = w ? w[0] : 3, g = w ? w.slice(1) : FONT[ch] || '00000'; for (let j = 0; j < 5; j++) for (let i = 0; i < n; i++) if (g[j] >> (n - 1 - i) & 1) p(x + i * k, y + j * k, k, k, col); x += (n + 1) * k; } }
+
   /* ---------- rooms ---------- */
+  /* An escalator rising to the right from (x, y), n units tall. */
+  function steps(p, x, y, n) { for (let i = 0; i <= n; i++) { const a = Math.round(x + i * 1.15), b = y - i; p(a, b - 8, 3, 7, '#a9d3e6'); p(a, b - 1, 6, 3, '#4a5068'); p(a, b + 2, 6, 1, '#23263a'); if (i % 3 === 0) p(a, b - 1, 5, 1, '#d5dbe8'); } for (let i = 0; i <= n; i++) { const a = Math.round(x + i * 1.15), b = y - i; p(a, b - 10, 3, 2, '#d8344a'); } }
   const ROOMS = {
     apartment(p, w, v) {
       const wall = ['#d8c3a0', '#a9c0b6', '#c9a7a0', '#b5b9cf'][v]; p(0, 0, w, 23, wall); p(0, 20, w, 3, '#7a5236');
@@ -90,6 +99,33 @@
       p(66, 17, 44, 3, '#6e4b33'); p(66, 2, 3, 15, '#8d1f2d'); p(107, 2, 3, 15, '#8d1f2d'); p(66, 1, 44, 2, '#8d1f2d'); p(88, 10, 7, 7, '#c8322b'); p(89, 11, 5, 5, '#f3ead9'); p(97, 9, 5, 1, '#e8c33c'); p(74, 6, 1, 11, '#999'); p(73, 5, 3, 2, '#333');
       p(78, 0, 4, 1, '#ffe98a'); for (let i = 0; i < 2; i++) { p(40 + i * 13, 15, 8, 1, '#a8693f'); p(43 + i * 13, 16, 2, 4, '#333'); p(43 + i * 13, 13, 2, 2, '#ffb84d'); }
     },
+    mall(p, w, v) { // two floors around an open atrium
+      p(0, 0, w, 49, '#f1dfcf'); p(0, 49, w, 3, '#b8705a'); p(62, 0, 68, 49, '#d6ecec'); for (let i = 62; i < 130; i += 17) p(i, 8, 2, 41, '#f7f3ea');
+      const store = (x, y, a, b, name) => { p(x, y, 27, 20, '#efe6d8'); p(x, y, 27, 6, a); letters(p, name, x + 14 - (textWidth(name) >> 1), y + 1, '#fff'); p(x + 2, y + 8, 14, 10, '#2b2f48'); for (let i = 0; i < 3; i++) { p(x + 3 + i * 4, y + 11 + i % 2, 3, 6, b[i]); } p(x + 18, y + 8, 7, 12, '#4b5270'); p(x + 23, y + 13, 1, 2, '#ffe08a'); };
+      store(3, 3, '#e0568f', SHIRT, 'SHOES'); store(33, 3, '#2f9aa8', SHIRT.slice(3), 'TOYS'); store(132, 3, '#7a5cc0', SHIRT.slice(2), 'MUSIC'); store(162, 3, '#d9772e', SHIRT.slice(4), 'CARDS');
+      store(3, 29, '#2f7f86', SHIRT.slice(1), 'BOOKS'); store(33, 29, '#c8322b', SHIRT.slice(4), 'FOOD'); store(132, 29, '#d9a020', SHIRT, 'ARCADE'); store(162, 29, '#e0568f', SHIRT.slice(3), 'HATS');
+      p(0, 23, 63, 3, '#b8705a'); p(129, 23, w - 129, 3, '#b8705a'); for (const [a, b] of [[0, 62], [130, w]]) { p(a, 17, b - a, 1, '#ff7eb6'); for (let i = a + 3; i < b; i += 7) p(i, 18, 1, 5, '#ffc2dc'); }
+      p(64, 1, 64, 5, '#8fd8ea'); for (let i = 64; i < 128; i += 8) p(i, 1, 1, 5, '#fff'); p(78, 9, 36, 12, '#20264a'); letters(p, 'MALL', 80, 10, '#ff7eb6', 2); p(80, 21, 32, 1, '#5be0e6');
+      p(68, 34, 2, 13, '#8a5a3c'); for (const [a, b, c] of [[63, 32, 6], [69, 32, 7], [65, 29, 4], [70, 30, 4]]) p(a, b, c, 2, '#3f9a52'); p(65, 45, 8, 4, '#c96b46');
+      p(76, 45, 24, 4, '#e8dfd2'); p(78, 44, 20, 2, '#3fb4d6'); p(87, 35, 2, 10, '#bfeef8'); p(84, 37, 2, 5, '#bfeef8'); p(90, 37, 2, 5, '#bfeef8'); p(82, 41, 2, 3, '#e6fbff'); p(92, 41, 2, 3, '#e6fbff');
+      steps(p, 101, 47, 22);
+    },
+    escalator(p, w) {
+      p(0, 0, w, 49, '#b9c2d2'); for (let j = 6; j < 49; j += 6) p(0, j, w, 1, '#a4aec1'); p(0, 49, w, 3, '#59617a'); p(0, 23, 30, 3, '#59617a'); p(30, 23, w - 30, 3, '#59617a'); p(6, 20, 18, 7, '#1d2136'); p(4, 5, 14, 9, '#24407a'); for (const [a, b] of [[10, 7], [9, 8], [8, 9]]) p(a, b, 21 - a * 2 + 2, 1, '#fff'); p(10, 10, 3, 3, '#fff'); p(34, 32, 9, 13, '#f0e2b8'); p(35, 33, 7, 8, '#e0568f'); p(36, 42, 5, 1, '#8a6a4b');
+      steps(p, 6, 47, 24);
+    },
+    pedway(p, w) {
+      p(0, 0, w, 23, '#dfe7ea'); for (let j = 9; j < 20; j += 4) p(0, j, w, 1, '#c1ccd3'); p(0, 20, w, 3, '#7c6a8a'); for (let i = 3; i < w; i += 12) p(i, 20, 6, 3, '#9c89ab'); p(4, 1, 20, 1, '#fffbe6'); p(56, 1, 20, 1, '#fffbe6');
+      p(0, 6, 14, 14, '#1b2136'); p(1, 7, 6, 13, '#8fc6e8'); p(8, 7, 5, 13, '#8fc6e8'); p(20, 3, 38, 8, '#1f5fa8'); letters(p, 'PEDWAY', 23, 5, '#fff'); p(50, 5, 5, 4, '#fff'); p(51, 6, 3, 2, '#e8303f');
+      p(23, 13, 10, 6, '#f7f4ec'); p(24, 14, 8, 1, '#e8303f'); p(26, 14, 1, 4, '#3d6fa8'); p(29, 15, 1, 3, '#4d8f3a'); p(40, 17, 13, 2, '#8a6a4b'); p(41, 19, 1, 1, '#443'); p(51, 19, 1, 1, '#443'); p(63, 11, 7, 6, '#4d8f4a'); p(64, 17, 5, 3, '#a5632f'); p(73, 9, 5, 11, '#c8322b'); p(74, 10, 3, 4, '#fff');
+    },
+    cta(p, w, v) { // the platform; trains are drawn over it by the view. v picks the station
+      const st = Object.values(CT.TOWERS)[v].station, a = st.line === 'Blue Line' ? '#1f7fd0' : '#c8202f', name = st.name.toUpperCase(); p(0, 0, w, 49, '#dcd6c6'); for (let j = 24; j < 38; j += 4) p(0, j, w, 1, '#c3bca9'); p(0, 0, w, 5, '#5b5f72'); for (let i = 6; i < w; i += 32) p(i, 4, 20, 2, '#fffbe6');
+      p(0, 12, w, 9, a); for (const i of [8, 60, 128, 180]) { p(i, 5, 4, 34, a); p(i - 1, 5, 6, 2, tone(a, 0.7)); }
+      const tw = textWidth(name); for (const m of [36, 156]) { p(m - (tw >> 1) - 3, 13, tw + 6, 7, '#fff'); letters(p, name, m - (tw >> 1), 14, '#1b2136'); } p(76, 7, 40, 14, '#1b2136'); letters(p, 'CTA', 80, 9, '#fff', 2); p(105, 10, 8, 8, a);
+      for (const q of [26, 104, 150]) { p(q, 33, 16, 2, '#8a6a4b'); p(q + 2, 35, 1, 4, '#443'); p(q + 13, 35, 1, 4, '#443'); } p(60, 26, 9, 12, '#f7f4ec'); p(61, 27, 7, 8, '#e0b04a');
+      p(0, 38, w, 5, '#a8a29a'); p(0, 41, w, 2, '#f2c62e'); p(0, 43, w, 6, '#1a1826'); p(0, 47, w, 1, '#9aa2b8'); for (let i = 4; i < w; i += 9) p(i, 48, 5, 1, '#4b3a34');
+    },
     hotel(p, w, v) {
       p(0, 0, w, 23, ['#c8b48f', '#a5b5c4', '#c2a0a0', '#a9b89a'][v]); p(0, 20, w, 3, '#6d2f38'); window_(p, 30, 4, 13, 10); p(28, 3, 3, 13, '#8d3b46'); p(42, 3, 3, 13, '#8d3b46');
       p(2, 8, 3, 12, '#5b3a28'); p(4, 14, 22, 5, '#f7f4ec'); p(5, 12, 6, 3, '#fff'); p(12, 14, 14, 5, '#8d3b46'); p(7, 3, 10, 6, '#5b3a28'); p(8, 4, 8, 4, ['#7fb3c8', '#e3bd6b', '#6fa08a', '#c97b5e'][v]); p(21, 6, 4, 3, '#ffe7a3'); p(22, 9, 1, 4, '#5b3a28');
@@ -123,11 +159,12 @@
   /* state: day, lit (evening), dark (nobody up), vacant */
   function room(type, v, state) {
     const k = type + v + state; let c = cache.get(k); if (c) return c;
-    const w = CT.UNITS[type].w * CW; c = canvas(w, FH); const x = c.getContext('2d');
+    const w = CT.UNITS[type].w * CW, H = FH * (CT.UNITS[type].h || 1), B = H - 3; c = canvas(w, H); const x = c.getContext('2d');
     const glass = { day: '#7fc4ec', lit: '#1b2850', dark: '#1d2b52', vacant: '#6f8794' }[state], day = state === 'day';
     // Every shape gets a light top edge, a dark lower edge and dithered shade, as if lit from above.
     const p = (a, b, d, e, col) => {
       const R = (i, j, k, l, c1) => { x.fillStyle = c1; x.fillRect(i, j, k, l); }; a = Math.round(a);
+      if (col === 'GLASS' && v === 4) { for (let j = 0; j < e; j++) for (let i = 0; i < d; i++) R(a + i, b + j, 1, 1, (i + 1) % 4 && (j + 1) % 4 ? ['#2f8fa8', '#3fa6bd', '#58bccb'][Math.floor(hash((i >> 2) * 7 + (j >> 2) * 31) * 3)] : '#d8eef0'); return; } // tiles: no windows below the street
       if (col === 'GLASS') {
         R(a, b, d, e, glass); dither(x, a, b, d, e, day ? '#d6f0f7' : '#4a3a6e', 0, 0.85);
         if (e >= 8) for (let i = 0; i < d;) { const n = 2 + Math.floor(hash(i + a * 7 + v) * 3), t = 1 + Math.floor(hash(i * 3 + a + v) * (e / 3)); R(a + i, b + e - t, Math.min(n, d - i), t, day ? '#6f9dbb' : '#141b3a'); if (!day && t > 1) R(a + i, b + e - t + 1, 1, 1, '#ffd48a'); i += n; }
@@ -140,14 +177,14 @@
       else if (e >= 6 && d === 2) R(a + 1, b, 1, e, tone(col, 0.6));
     };
     if (state === 'vacant') {
-      p(0, 0, w, 23, '#5d5a55'); p(0, 20, w, 3, '#45423e'); for (let i = 8; i < w; i += 14) p(i, 0, 1, 20, '#69655f'); p(w / 2 - 8, 6, 16, 9, '#e9dfc7'); p(w / 2 - 6, 8, 12, 1, '#c8322b'); p(w / 2 - 6, 10, 12, 1, '#6b665d'); p(w / 2 - 4, 12, 8, 1, '#6b665d');
+      for (let o = 0; o < H; o += FH) { p(0, o, w, 23, '#5d5a55'); p(0, o + 20, w, 3, '#45423e'); for (let i = 8; i < w; i += 14) p(i, o, 1, 20, '#69655f'); } p(w / 2 - 8, 6, 16, 9, '#e9dfc7'); p(w / 2 - 6, 8, 12, 1, '#c8322b'); p(w / 2 - 6, 10, 12, 1, '#6b665d'); p(w / 2 - 4, 12, 8, 1, '#6b665d');
     } else {
       ROOMS[type](p, w, v);
-      if (state === 'lit') { x.fillStyle = 'rgba(255,176,70,.12)'; x.fillRect(0, 0, w, 23); for (let i = 14; i < w; i += 34) { x.fillStyle = 'rgba(255,226,140,.14)'; for (let j = 0; j < 20; j += 2) x.fillRect(i - 3 - (j >> 1), j, 7 + j, 2); } }
-      if (state === 'dark') { x.fillStyle = 'rgba(14,18,52,.62)'; x.fillRect(0, 0, w, 23); }
+      if (state === 'lit') { x.fillStyle = 'rgba(255,176,70,.12)'; x.fillRect(0, 0, w, B); for (let o = 0; o < H; o += FH) for (let i = 14; i < w; i += 34) { x.fillStyle = 'rgba(255,226,140,.14)'; for (let j = 0; j < 20; j += 2) x.fillRect(i - 3 - (j >> 1), o + j, 7 + j, 2); } }
+      if (state === 'dark') { x.fillStyle = 'rgba(14,18,52,.62)'; x.fillRect(0, 0, w, B); }
     }
-    x.fillStyle = '#191628'; x.fillRect(0, 0, w, 1); x.fillRect(0, 0, 1, 23); x.fillRect(w - 1, 0, 1, 23);
-    x.fillStyle = '#3b3f55'; x.fillRect(0, 23, w, 3); x.fillStyle = '#7f86a0'; x.fillRect(0, 23, w, 1); x.fillStyle = '#191628'; x.fillRect(0, 25, w, 1); for (let i = 3; i < w; i += 8) x.fillRect(i, 24, 1, 1);
+    x.fillStyle = '#191628'; x.fillRect(0, 0, w, 1); x.fillRect(0, 0, 1, B); x.fillRect(w - 1, 0, 1, B);
+    x.fillStyle = '#3b3f55'; x.fillRect(0, B, w, 3); x.fillStyle = '#7f86a0'; x.fillRect(0, B, w, 1); x.fillStyle = '#191628'; x.fillRect(0, H - 1, w, 1); for (let i = 3; i < w; i += 8) x.fillRect(i, B + 1, 1, 1);
     cache.set(k, c); return c;
   }
 
@@ -184,8 +221,17 @@
       for (let i = 0; i < 512; i += 64) { p(i, 1, 5, 22, '#4f556f'); p(i, 1, 1, 22, '#7f86a0'); p(i + 4, 1, 1, 22, '#20223a'); for (let j = 4; j < 22; j += 5) p(i + 2, j, 1, 1, '#a3aac0'); p(i + 5, 3, 3, 1, '#4f556f'); p(i + 5, 4, 2, 1, '#4f556f'); }
       for (let i = 0; i < 40; i++) p(Math.floor(hash(i) * 508), 6 + Math.floor(hash(i + 90) * 14), 2, 1, i % 2 ? '#2c2f46' : '#474c66'); p(0, 23, 512, 3, '#4a4f68'); p(0, 23, 512, 1, '#7f86a0'); p(0, 25, 512, 1, '#14152a');
     });
-    x.drawImage(c, (a % 4) * CW, 0, (z - a) * CW, FH, a * CW, -f * FH, (z - a) * CW, FH);
+    x.drawImage(c, (a % 4) * CW, 0, (z - a) * CW, FH, a * CW, top(f), (z - a) * CW, FH); if (f < 1) { x.fillStyle = 'rgba(10,8,24,.34)'; x.fillRect(a * CW, top(f), (z - a) * CW, FH); }
   }
+  /* The foundation: walls, a thick slab and the caissons that carry the tower down to bedrock. */
+  function foundation(x, T) {
+    const [a, z] = T.span(1), L = a * CW - M, W = (z - a) * CW + 2 * M, bot = GAP + T.below * FH, side = sprite('retain', M, FH, (p, c) => { p(0, 0, M, FH, '#7b7788'); dither(c, 0, 0, M, FH, '#565266', 0.2, 0.7); p(0, 0, 1, FH, '#a29eb0'); p(M - 1, 0, 1, FH, '#2a2538'); p(0, 12, M, 1, '#4b465a'); });
+    const pile = sprite('pile', 18, 150, (p, c) => { p(0, 0, 18, 150, '#7b7788'); dither(c, 9, 0, 9, 150, '#4b465a', 0.6, 0.9); p(0, 0, 1, 150, '#a29eb0'); p(17, 0, 1, 150, '#2a2538'); for (let j = 18; j < 150; j += 22) p(0, j, 18, 1, '#565266'); });
+    for (let c = L + 14; c < L + W - 20; c += 92) x.drawImage(pile, Math.round(c), bot + 6); x.fillStyle = '#6a6578'; x.fillRect(L - 4, bot, W + 8, 9); x.fillStyle = '#a29eb0'; x.fillRect(L - 4, bot, W + 8, 1); x.fillStyle = '#2a2538'; x.fillRect(L - 4, bot + 8, W + 8, 1);
+    for (let f = 0; f > -T.below; f--) { x.drawImage(side, L, top(f)); x.drawImage(side, L + W - M, top(f)); }
+  }
+  const pedTunnel = () => sprite('pedTunnel', 64, FH, (p, c) => { p(0, 0, 64, FH, '#6a6578'); p(0, 2, 64, 18, '#cfd9de'); for (let j = 6; j < 18; j += 4) p(0, j, 64, 1, '#b3bfc7'); for (let i = 7; i < 64; i += 16) p(i, 2, 1, 16, '#b3bfc7'); p(0, 9, 64, 2, '#1f5fa8'); p(10, 2, 20, 1, '#fffbe6'); p(42, 2, 20, 1, '#fffbe6'); dither(c, 0, 14, 64, 5, '#8f9fae', 0, 0.5); p(0, 19, 64, 4, '#7c6a8a'); p(0, 19, 64, 1, '#a996b8'); p(0, 25, 64, 1, '#2a2538'); });
+  const subTunnel = () => sprite('subTunnel', 64, 42, (p, c) => { p(0, 0, 64, 42, '#5b566a'); p(0, 0, 64, 1, '#8d889c'); p(0, 4, 64, 33, '#1d1a2a'); dither(c, 0, 4, 64, 20, '#0f0d18', 0.8, 0.1); p(12, 4, 4, 33, '#35314a'); p(12, 4, 1, 33, '#565173'); p(44, 4, 4, 33, '#35314a'); p(44, 4, 1, 33, '#565173'); p(29, 10, 4, 2, '#ffd98a'); p(28, 12, 6, 1, '#7a5c3a'); p(0, 35, 64, 1, '#9aa2b8'); for (let i = 2; i < 64; i += 9) p(i, 36, 5, 1, '#4b3a34'); p(0, 41, 64, 1, '#2a2538'); });
   /* Everything above and around the shell that makes each tower itself. */
   function crown(x, T, time, night) {
     const top = -T.floors * FH, S = SKIN_OF[T.id], r = (a, b, c, d, col) => { x.fillStyle = col; x.fillRect(a, b, c, d); };
@@ -252,5 +298,5 @@
     p(2, 4, 90, 24, '#c3cbdc'); p(3, 3, 88, 1, '#8b94ab'); p(2, 4, 90, 2, '#f4f7ff'); for (let j = 8; j < 22; j += 3) p(2, j, 90, 1, '#a4adc3'); p(2, 21, 90, 3, '#2c63b8'); p(2, 21, 90, 1, '#6fa4ea'); p(2, 24, 90, 1, '#d23446'); p(2, 25, 90, 3, '#6b748c'); for (let j = 0; j < 5; j++) { const q = 7 + j * 17; const door = j === 1 || j === 3; p(q, 8, 12, door ? 18 : 9, '#1c2340'); p(q + 1, 9, 10, door ? 16 : 7, lit ? '#ffe08a' : '#5a86ad'); p(q + 1, 9, 10, 2, lit ? '#fff6cf' : '#a5d4ee'); if (door) p(q + 6, 9, 1, 16, '#1c2340'); else p(q + 4, 12, 3, 4, '#3a3350'); } for (const q of [8, 70]) { p(q, 28, 16, 3, '#20202e'); p(q + 2, 28, 3, 3, '#6b748c'); p(q + 11, 28, 3, 3, '#6b748c'); }
   }, '#16131f');
 
-  CT.Art = { CW, FH, hash, canvas, person, room, shell, walls, crown, braces, bareFloor, flagStar, strip, SKIN_OF, tone, dither, skyStrip, outline, sprite, cloud, disc, tree, car, train, BAYER };
+  CT.Art = { CW, FH, GAP, top, floorAt, letters, textWidth, foundation, pedTunnel, subTunnel, hash, canvas, person, room, shell, walls, crown, braces, bareFloor, flagStar, strip, SKIN_OF, tone, dither, skyStrip, outline, sprite, cloud, disc, tree, car, train, BAYER };
 })(globalThis);

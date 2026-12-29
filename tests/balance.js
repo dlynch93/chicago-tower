@@ -22,6 +22,7 @@ function smart(g, k) { // a careful but unremarkable player
     if (count('hotdog') < 2 && place(g, 'hotdog', 1, 3)) continue;
     if (count('shop') < s.stars * 2 && s.units.length > 25 * count('shop') && place(g, 'shop', 1, tall)) continue;
     if (s.stars >= 2 && count('restaurant') < s.stars - 1 && place(g, 'restaurant', 1, tall)) continue;
+    if (k.dig && dig(g, k, reserve)) continue;
     var am = 0; if (s.stars >= 3) for (var f = 8; f <= tall; f += 22) for (var t of ['gym', 'pool']) if (!am && !g.near[t][f] && s.cash > reserve * 1.5 && place(g, t, f, Math.min(tall, f + 11))) am = 1; if (am) continue;
     if (s.stars >= 4 && !count('observatory') && s.cash > 1.3e6 && place(g, 'observatory', 1, T.floors)) continue;
     if (s.units.filter(u => !u.occ).length > 10) break;
@@ -38,12 +39,34 @@ function smart(g, k) { // a careful but unremarkable player
   }
   if (s.stars === 5 && s.cash > reserve * 4) g.payLoan(s.cash - reserve * 3);
 }
+function dig(g, k, reserve) { // spends spare cash below the street and on malls
+  var s = g.s, has = t => s.units.filter(u => u.type === t).length, spare = t => s.cash > U[t].cost + reserve, B = g.lo;
+  if (s.units.length < 20) return false;
+  if (has('escalator') < 1 && spare('escalator') && place(g, 'escalator', 0, 0)) return true;
+  if (s.stars >= 2 && !has('pedway') && spare('pedway') && place(g, 'pedway', 0, 0)) return true;
+  if (s.stars >= 2 && has('pedway') && has('shop') + has('restaurant') < s.stars * 4 && place(g, has('shop') > has('restaurant') * 2 ? 'restaurant' : 'shop', 0, 0)) return true;
+  if (s.stars >= 3 && !has('cta')) return spare('cta') && g.build('cta', g.T.span(1)[0], -2).ok;
+  if (s.stars >= 3 && has('cta') && has('mall') < s.stars - 2 && spare('mall') && place(g, 'mall', -1, 12)) return true;
+  return false;
+}
 function idle() {}
 function reckless(g, k) { // spends everything, ignores elevators and noise
   var t = ['apartment', 'office', 'shop', 'hotdog', 'restaurant', 'hotel', 'blues']; for (var i = 0; i < 20 && g.s.cash > 0; i++) { var ty = t[Math.floor(g.rand() * t.length)], f = 1 + Math.floor(g.rand() * Math.min(40, g.T.floors)); g.build(ty, Math.floor(g.rand() * 28), f); } if (!k.a) { k.a = 1; } if (g.s.month === 6) g.buildShaft('local', 10, 1, 20); }
 function run(t, bot, seed, opt) {
-  var g = new CT.Game(t, Object.assign({ seed: seed }, opt)), k = {}, at = {}, low = 1e9;
+  var g = new CT.Game(t, Object.assign({ seed: seed }, opt)), k = { dig: !!(opt && opt.dig) }, at = {}, low = 1e9;
   for (var m = 0; m < 600 && !g.s.over && !g.s.landmark; m++) { bot(g, k); for (var w = 0; w < 4; w++) g.week(); at[g.s.stars] = at[g.s.stars] || m; low = Math.min(low, g.s.cash); }
-  return (g.s.over ? 'SOLD' : g.s.landmark ? 'LANDMARK' : 'open') + ' m' + m + ' stars@' + JSON.stringify(at) + ' pop ' + g.pop + '/' + g.cells + ' mood ' + g.avgMood.toFixed(0) + ' net ' + (g.s.ledger ? g.s.ledger.operating : 0) + ' cash ' + g.s.cash + ' low ' + low + (k.stuck ? ' stuck ' + k.stuck : '');
+  return (g.s.over ? 'SOLD' : g.s.landmark ? 'LANDMARK' : 'open') + ' m' + m + ' stars@' + JSON.stringify(at) + ' pop ' + g.pop + '/' + g.cells + ' mood ' + g.avgMood.toFixed(0) + ' net ' + (g.s.ledger ? g.s.ledger.operating : 0) + ' cash ' + g.s.cash + ' low ' + low + (k.stuck ? ' stuck ' + k.stuck : '') + (k.dig ? ' built ' + ['escalator', 'pedway', 'cta', 'mall'].map(t => t + ' ' + g.s.units.filter(u => u.type === t).length).join(', ') : '');
 }
-Object.keys(CT.TOWERS).forEach(t => { for (var s = 1; s <= 3; s++) out(t + ' smart ' + run(t, smart, s)); out(t + ' bankrupt ' + run(t, smart, 5, { bankrupt: true })); out(t + ' idle ' + run(t, idle, 1)); out(t + ' reckless ' + run(t, reckless, 1)); out(t + ' reckless ' + run(t, reckless, 2)); });
+Object.keys(CT.TOWERS).forEach(t => { for (var s = 1; s <= 3; s++) out(t + ' smart ' + run(t, smart, s)); for (var s = 1; s <= 3; s++) out(t + ' digger ' + run(t, smart, s, { dig: true })); out(t + ' bankrupt ' + run(t, smart, 5, { bankrupt: true })); out(t + ' idle ' + run(t, idle, 1)); out(t + ' reckless ' + run(t, reckless, 1)); out(t + ' reckless ' + run(t, reckless, 2)); });
+
+/* What one more unit adds, measured on two copies of the same tower: one with it, one without. */
+[[3, 12], [4, 26]].forEach(size => {
+  var g = new CT.Game('sears', { seed: 3, events: false }); g.s.cash = 1e12; g.s.stars = size[0]; g.refresh(); [12, 14].forEach(c => { g.buildShaft('local', c, 1, 30); for (var i = 0; i < 6; i++) g.addCar(g.s.shafts[g.s.shafts.length - 1].id); });
+  g.build('escalator', 25, 0); g.build('escalator', 22, 1); g.buildMany(g.fill('office', 0, 6, 11, size[1])); g.buildMany(g.fill('apartment', 16, 6, 27, size[1])); g.build('gym', 0, 5); g.build('shop', 20, 5); g.build('restaurant', 0, 1);
+  var fresh = x => x.s.units.forEach(u => { u.cond = 100; }); for (var i = 0; i < 80; i++) { fresh(g); g.week(); } var save = g.save();
+  var net = list => { var x = CT.Game.load(save), t = 0; (list || []).forEach(q => { var r = x.build(q[0], q[1], q[2]); if (!r.ok) throw Error(q[0] + ': ' + r.why); }); for (var i = 0; i < 144; i++) { fresh(x); x.week(); if (i >= 48 && x.s.week === 0) t += x.s.ledger.operating; } return t / 24; }, base = net();
+  out('\nadded to a ' + size[0] + '-star tower with ' + g.pop + ' people'); [['shop', 6, 1], ['shop', 6, 0], ['restaurant', 6, 2], ['blues', 0, 0], ['mall', 0, 2], ['mall', 0, -1], ['pedway', 0, 0], ['cta', 0, -2], ['escalator', 16, 2]].forEach(q => { var gain = net([q]) - base; out('  ' + q[0] + ' on ' + CT.floorName(q[2]) + ': $' + U[q[0]].cost + ', adds $' + Math.round(gain) + ' a month, ' + (gain > 0 ? 'back in ' + (U[q[0]].cost / gain).toFixed(0) + ' months' : 'not worth it alone')); });
+  // a connection earns its keep through the shops around it
+  var under = [['shop', 0, 0], ['shop', 4, 0], ['restaurant', 8, 0], ['shop', 14, 0]], more = [['office', 6, 1], ['office', 6, 2], ['office', 6, 3], ['office', 6, 4], ['office', 0, 3], ['office', 0, 4]], pay = (t, list, b) => { var d = net(b.concat(list)) - net(b), c = list.reduce((a, q) => a + U[q[0]].cost, 0); out('  ' + t + ': $' + c + ', adds $' + Math.round(d) + ' a month' + (d > 0 ? ', back in ' + (c / d).toFixed(0) + ' months' : '')); };
+  pay('four basement shops', under, []); pay('pedway beside them', [['pedway', 18, 0]], under); pay('cta beside them', [['cta', 0, -2]], under); pay('six more offices', more, []); pay('cta and six more offices', more.concat([['cta', 0, -2]]), []);
+});
