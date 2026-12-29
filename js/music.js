@@ -1,0 +1,68 @@
+/* The soundtrack: slow, hazy mall music and city noise, played live by the browser. No audio files. */
+(function (root) {
+  'use strict';
+  const CT = root.CT, hz = m => 440 * Math.pow(2, (m - 69) / 12);
+  const BPM = 74, STEP = 60 / BPM / 4; // sixteenth notes
+  // [bass, chord], one per bar
+  const A = [[41, [57, 60, 64, 67]], [40, [55, 59, 62, 66]], [38, [57, 60, 64, 65]], [36, [58, 62, 63, 67]], [34, [57, 60, 62, 65]], [33, [55, 60, 64, 67]], [43, [58, 62, 65, 69]], [36, [58, 62, 64, 69]]];
+  const B = [[34, [57, 60, 62, 65]], [36, [58, 62, 65, 67]], [33, [55, 60, 64, 67]], [38, [57, 60, 64, 65]], [43, [58, 62, 65, 69]], [36, [58, 62, 65, 67]], [41, [57, 60, 64, 67]], [41, [55, 60, 62, 69]]];
+  const SAD = [[38, [57, 60, 64, 65]], [34, [57, 60, 62, 65]], [43, [58, 62, 65, 69]], [33, [55, 61, 64, 67]]]; // while the bank is circling
+  const TUNE = [69, 72, 74, 76, 77, 79, 81, 84];
+
+  class Music {
+    constructor() { this.ctx = null; this.step = 0; this.music = true; this.city = true; this.volume = 0.6; this.night = false; this.trouble = false; this.note = 4; this.nextTrain = 0; this.nextHorn = 0; }
+    /* Wires up the mixer. Takes any audio context, so a test can render it offline. */
+    build(ctx) {
+      this.ctx = ctx; const gain = (v, to) => { const g = ctx.createGain(); g.gain.value = v; if (to) g.connect(to); return g; }, filt = (type, f, to) => { const q = ctx.createBiquadFilter(); q.type = type; q.frequency.value = f; if (to) q.connect(to); return q; };
+      const lim = ctx.createDynamicsCompressor(); lim.threshold.value = -12; lim.ratio.value = 5; lim.connect(ctx.destination); this.master = gain(this.volume, lim);
+      this.musicBus = gain(this.music ? 1 : 0, this.master); this.cityBus = gain(this.city ? 1 : 0, this.master);
+      this.tone = filt('lowpass', 3000, this.musicBus); const thin = filt('highpass', 55, this.tone); this.dry = gain(0.8, thin); // ceiling speakers
+      const n = Math.floor(ctx.sampleRate * 3.4), ir = ctx.createBuffer(2, n, ctx.sampleRate); for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 2.6); }
+      const hall = ctx.createConvolver(); hall.buffer = ir; hall.connect(gain(0.5, thin)); this.wet = gain(0.5, hall); // an empty atrium
+      const lfo = ctx.createOscillator(); lfo.frequency.value = 0.42; this.wow = gain(9); lfo.connect(this.wow); lfo.start(); // worn tape
+      const len = ctx.sampleRate * 4; this.noise = ctx.createBuffer(1, len, ctx.sampleRate); const w = this.noise.getChannelData(0); for (let i = 0; i < len; i++) w[i] = Math.random() * 2 - 1;
+      const air = this.hiss(0, 0, filt('lowpass', 260, gain(0.32, this.cityBus))), swell = ctx.createOscillator(), depth = gain(0.12); swell.frequency.value = 0.07; swell.connect(depth); void air; // distant traffic
+      const far = gain(0.02, this.cityBus); depth.connect(far.gain); swell.start(); this.hiss(0, 0, filt('bandpass', 700, far));
+    }
+    hiss(t, dur, to) { const s = this.ctx.createBufferSource(); s.buffer = this.noise; s.loop = true; s.connect(to); s.start(t, Math.random() * 3); if (dur) s.stop(t + dur); return s; }
+    env(t, a, peak, dur, to) { const g = this.ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); g.connect(to || this.dry); return g; }
+    osc(type, f, t, dur, to, cents) { const o = this.ctx.createOscillator(); o.type = type; o.frequency.value = f; o.detune.value = cents || 0; if (this.wow) this.wow.connect(o.detune); o.connect(to); o.start(t); o.stop(t + dur + 0.05); return o; }
+    piano(t, m, dur, v) { // soft electric piano
+      const g = this.env(t, 0.006, v, dur), f = hz(m); g.connect(this.wet); const car = this.osc('sine', f, t, dur, g), idx = this.ctx.createGain(); idx.gain.setValueAtTime(f * 1.5, t); idx.gain.exponentialRampToValueAtTime(f * 0.08, t + dur * 0.5); idx.connect(car.frequency); this.osc('sine', f, t, dur, idx); const tine = this.env(t, 0.002, v * 0.12, 0.25); this.osc('sine', f * 7, t, 0.25, tine);
+    }
+    pad(t, notes, dur) { const g = this.ctx.createGain(), q = this.ctx.createBiquadFilter(); q.type = 'lowpass'; q.frequency.setValueAtTime(420, t); q.frequency.linearRampToValueAtTime(this.night ? 650 : 950, t + dur * 0.5); q.frequency.linearRampToValueAtTime(420, t + dur * 1.2); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.03, t + dur * 0.35); g.gain.setValueAtTime(0.03, t + dur * 0.8); g.gain.linearRampToValueAtTime(0, t + dur * 1.25); q.connect(g); g.connect(this.dry); g.connect(this.wet); for (const m of notes) for (const c of [-9, 8]) this.osc('sawtooth', hz(m), t, dur * 1.25, q, c); }
+    bell(t, m, v) { const g = this.env(t, 0.004, v, 1.7); g.connect(this.wet); this.osc('sine', hz(m), t, 1.7, g); this.osc('sine', hz(m) * 4, t, 0.4, this.env(t, 0.002, v * 0.18, 0.4)); }
+    drum(t, kind) {
+      if (kind === 'kick') { const o = this.osc('sine', 110, t, 0.28, this.env(t, 0.003, 0.34, 0.28)); o.frequency.setValueAtTime(115, t); o.frequency.exponentialRampToValueAtTime(44, t + 0.12); return; }
+      const q = this.ctx.createBiquadFilter(), hat = kind === 'hat', g = this.env(t, 0.002, hat ? 0.035 : 0.12, hat ? 0.05 : 0.2); q.type = hat ? 'highpass' : 'bandpass'; q.frequency.value = hat ? 6500 : 1700; q.connect(g); if (!hat) g.connect(this.wet); this.hiss(t, hat ? 0.06 : 0.22, q);
+    }
+    /* One sixteenth note of the arrangement. */
+    play(step, at) {
+      const s = step % 16, bar = Math.floor(step / 16), part = Math.floor(bar / 8) % 4, song = this.trouble ? SAD : part === 2 ? B : A, [bass, chord] = song[bar % song.length], t = at + (s % 2 ? STEP * 0.22 : 0), R = Math.random, dur = STEP * 16, sparse = this.night || this.trouble;
+      if (s === 0) { this.pad(t, chord, dur); chord.forEach((m, i) => this.piano(t + i * 0.018, m, 2.6, 0.075)); }
+      if (!sparse && (s === 6 || s === 11) && R() < 0.7) chord.slice(1).forEach((m, i) => this.piano(t + i * 0.01, m, 1.1, 0.045));
+      if (sparse && s === 8) this.piano(t, chord[(bar * 2 + 1) % 4] + 12, 2.2, 0.05);
+      if (s === 0 || s === 10 || (s === 7 && !sparse && R() < 0.4)) { const g = this.env(t, 0.012, 0.2, s ? 0.55 : 1.1); this.osc('triangle', hz(s === 7 ? bass + 7 : bass), t, 1.1, g); }
+      if (!this.trouble) { if (s === 0 || (s === 10 && !this.night)) this.drum(t, 'kick'); if (s === 4 || s === 12) this.drum(t, 'snare'); if (s % 2 === 0 && !this.night) this.drum(t, 'hat'); }
+      if (part % 2 === 1 || part === 2) if (s % 2 === 0 && R() < (sparse ? 0.12 : 0.26)) { this.note = Math.max(0, Math.min(TUNE.length - 1, this.note + Math.floor(R() * 5) - 2)); let m = TUNE[this.note]; if (s === 0) m = chord[1 + Math.floor(R() * 3)] + 12; this.bell(t, m, 0.05); }
+    }
+    train(t) { // an L train rattles by
+      const g = this.ctx.createGain(), q = this.ctx.createBiquadFilter(), p = this.ctx.createStereoPanner(); q.type = 'lowpass'; q.frequency.value = 420; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.3, t + 4); g.gain.linearRampToValueAtTime(0, t + 9); p.pan.setValueAtTime(-0.8, t); p.pan.linearRampToValueAtTime(0.8, t + 9); q.connect(g); g.connect(p); p.connect(this.cityBus); this.hiss(t, 9, q);
+      for (let i = 1; i < 14; i++) for (const d of [0, 0.13]) { const v = 0.13 * Math.sin(i / 14 * Math.PI), e = this.env(t + i * 0.62 + d, 0.002, v, 0.09, p), b = this.ctx.createBiquadFilter(); b.type = 'bandpass'; b.frequency.value = 900; b.connect(e); this.hiss(t + i * 0.62 + d, 0.1, b); }
+    }
+    horn(t) { const q = this.ctx.createBiquadFilter(); q.type = 'lowpass'; q.frequency.value = 750; const e = this.ctx.createGain(); e.gain.setValueAtTime(0, t); e.gain.linearRampToValueAtTime(0.02, t + 0.03); e.gain.setValueAtTime(0.02, t + 0.26); e.gain.linearRampToValueAtTime(0, t + 0.34); q.connect(e); e.connect(this.cityBus); e.connect(this.wet); for (const f of [392, 494]) { const o = this.ctx.createOscillator(); o.type = 'square'; o.frequency.value = f; o.connect(q); o.start(t); o.stop(t + 0.4); } }
+    fill(until) {
+      while (this.at < until) { if (this.music) this.play(this.step, this.at); this.step++; this.at += STEP; }
+      if (this.city) { if (until > this.nextTrain) { this.train(until); this.nextTrain = until + 45 + Math.random() * 40; } if (until > this.nextHorn) { this.horn(until); this.nextHorn = until + 18 + Math.random() * 30; } }
+    }
+    /* Must first be called from a click or key press; browsers block sound before that. */
+    start() {
+      if (!this.music && !this.city) return this.stop(); const Ctx = root.AudioContext || root.webkitAudioContext; if (!Ctx) return;
+      try { if (!this.ctx) { this.build(new Ctx()); this.at = 0.15; this.nextTrain = 14; this.nextHorn = 8; } const c = this.ctx; c.resume(); clearInterval(this.timer); this.timer = setInterval(() => { if (c.state !== 'running') return; if (this.at < c.currentTime) this.at = c.currentTime + 0.05; this.fill(c.currentTime + 0.6); }, 120); } catch (e) { this.ctx = null; /* no sound on this device */ }
+    }
+    stop() { clearInterval(this.timer); if (this.ctx) this.ctx.suspend(); }
+    apply() { if (!this.ctx) return; const t = this.ctx.currentTime, to = (g, v) => g.gain.setTargetAtTime(v, t, 0.08); to(this.master, this.volume); to(this.musicBus, this.music ? 1 : 0); to(this.cityBus, this.city ? 1 : 0); }
+    setMood(night, trouble) { this.night = night; this.trouble = trouble; if (this.tone) this.tone.frequency.setTargetAtTime(trouble ? 1300 : night ? 2200 : 3000, this.ctx.currentTime, 1.5); }
+  }
+  CT.Music = Music;
+})(globalThis);

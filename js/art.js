@@ -1,0 +1,256 @@
+/* Pixel art, all drawn in code. World units: one cell is 16 wide, one floor is 26 tall, y goes up as negative. */
+(function (root) {
+  'use strict';
+  const CT = root.CT, CW = 16, FH = 26;
+  const hash = n => { n = Math.imul(n ^ 0x5bd1e995, 0x27d4eb2d); n ^= n >>> 15; n = Math.imul(n, 0x85ebca6b); return ((n ^ (n >>> 13)) >>> 0) / 4294967296; };
+  const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = Math.max(1, w); c.height = Math.max(1, h); return c; };
+  const SHIRT = ['#c8483c', '#3d6fa8', '#e0b04a', '#4d8f6a', '#8a5a9c', '#d9d4c7', '#2f3b52', '#d77a4a'], SKIN = ['#f1c9a5', '#d9a06f', '#a86f45', '#70482f'], HAIR = ['#2b1d16', '#5a3820', '#1a1a1e', '#a9793f', '#8d8d92'];
+
+  /* ---------- 16-bit helpers: color ramps, ordered dither, outlines ---------- */
+  const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5], ramps = new Map();
+  const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+  /* k below 1 darkens toward cool blue, above 1 lightens toward warm white */
+  function tone(h, k) { if (h.length === 4) h = '#' + h[1] + h[1] + h[2] + h[2] + h[3] + h[3]; const id = h + k; let c = ramps.get(id); if (c) return c; const to = k < 1 ? [20, 16, 44] : [255, 244, 214], t = k < 1 ? 1 - k : k - 1; c = '#' + rgb(h).map((v, i) => Math.round(v + (to[i] - v) * t).toString(16).padStart(2, '0')).join(''); ramps.set(id, c); return c; }
+  /* Fills with b over a; amount runs from t0 at the top to t1 at the bottom. */
+  function dither(x, X, Y, w, h, col, t0, t1) { x.fillStyle = col; for (let j = 0; j < h; j++) { const t = (t0 + (t1 - t0) * (h > 1 ? j / (h - 1) : 0)) * 16; if (t <= 0) continue; for (let i = 0; i < w; i++) if (BAYER[((Y + j) & 3) * 4 + ((X + i) & 3)] < t) x.fillRect(X + i, Y + j, 1, 1); } }
+  /* A four-pixel-wide strip of dithered sky, tiled sideways when drawn. */
+  function skyStrip(h, stops, steps) {
+    const c = canvas(4, h), x = c.getContext('2d'), im = x.createImageData(4, h), at = t => { let i = 0; while (i < stops.length - 2 && t > stops[i + 1][0]) i++; const [p, a] = stops[i], [q, b] = stops[i + 1], k = Math.max(0, Math.min(1, (t - p) / (q - p))), A1 = rgb(a), B = rgb(b); return A1.map((v, n) => v + (B[n] - v) * k); };
+    const bands = Array.from({ length: steps + 1 }, (_, i) => at(i / steps));
+    for (let j = 0; j < h; j++) { const v = j / h * steps, n = Math.floor(v), f = (v - n) * 16; for (let i = 0; i < 4; i++) { const q = bands[Math.min(steps, n + (BAYER[(j & 3) * 4 + i] < f ? 1 : 0))], o = (j * 4 + i) * 4; im.data[o] = q[0]; im.data[o + 1] = q[1]; im.data[o + 2] = q[2]; im.data[o + 3] = 255; } }
+    x.putImageData(im, 0, 0); return c;
+  }
+  /* Adds a one-pixel dark edge around whatever is drawn. */
+  function outline(c, col) { const x = c.getContext('2d'), w = c.width, h = c.height, d = x.getImageData(0, 0, w, h).data, on = (i, j) => i >= 0 && j >= 0 && i < w && j < h && d[(j * w + i) * 4 + 3] > 100; x.fillStyle = col; for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) if (!on(i, j) && (on(i - 1, j) || on(i + 1, j) || on(i, j - 1) || on(i, j + 1))) x.fillRect(i, j, 1, 1); return c; }
+  const sprites = new Map(), sprite = (key, w, h, draw, edge) => { let c = sprites.get(key); if (!c) { c = canvas(w, h); const x = c.getContext('2d'); draw((a, b, d, e, col) => { x.fillStyle = col; x.fillRect(a, b, d, e); }, x); if (edge) outline(c, edge); sprites.set(key, c); } return c; };
+
+  function person(x, px, fy, seed, step, sit) {
+    const s = Math.floor(seed * 997), key = 'p' + s % 4 + s % 8 + s % 5 + s % 3 + (sit ? 's' : step ? 'w' : 'i');
+    const c = sprite(key, 10, 18, p => {
+      const skin = SKIN[s % 4], shirt = SHIRT[s % 8], hair = HAIR[s % 5], leg = ['#2b3352', '#4a3b34', '#3a4a5c'][s % 3], y = sit ? 3 : 1;
+      p(3, y, 4, 1, tone(hair, 1.25)); p(2, y + 1, 5, 2, hair); p(3, y + 2, 4, 3, skin); p(3, y + 2, 1, 2, hair); p(6, y + 3, 1, 1, '#1a1622'); p(3, y + 4, 4, 1, tone(skin, 0.78)); if (s % 3 === 1) p(2, y + 2, 1, 4, hair);
+      p(2, y + 5, 6, 5, shirt); p(3, y + 5, 3, 1, tone(shirt, 1.35)); p(2, y + 8, 6, 2, tone(shirt, 0.75)); p(7, y + 5, 1, 4, tone(shirt, 0.65)); p(2, y + 9, 1, 1, skin); p(7, y + 9, 1, 1, skin);
+      if (sit) { p(3, y + 10, 5, 2, leg); return; }
+      if (step) { p(2, y + 10, 2, 4, leg); p(6, y + 10, 2, 4, tone(leg, 0.7)); p(1, y + 14, 3, 1, '#1a1622'); p(6, y + 14, 3, 1, '#1a1622'); } else { p(3, y + 10, 2, 5, leg); p(5, y + 10, 2, 5, tone(leg, 0.7)); p(3, y + 15, 2, 1, '#1a1622'); p(5, y + 15, 3, 1, '#1a1622'); }
+    }, '#1a1622');
+    x.drawImage(c, Math.round(px) - 3, Math.round(fy) - 17);
+  }
+
+  /* ---------- rooms ---------- */
+  const ROOMS = {
+    apartment(p, w, v) {
+      const wall = ['#d8c3a0', '#a9c0b6', '#c9a7a0', '#b5b9cf'][v]; p(0, 0, w, 23, wall); p(0, 20, w, 3, '#7a5236');
+      window_(p, 17, 5, 11, 9); p(16, 4, 2, 13, ['#a8433a', '#3f6b7d', '#d9a441', '#5c4f86'][v]); p(27, 4, 2, 13, ['#a8433a', '#3f6b7d', '#d9a441', '#5c4f86'][v]);
+      p(3, 14, 13, 5, ['#4c6c8c', '#9a4c3f', '#4f7a5b', '#6b5a48'][v]); p(3, 11, 13, 4, ['#5d80a3', '#b35d4e', '#62916f', '#7f6b56'][v]); p(2, 13, 2, 6, '#3a3f4a'); p(4, 19, 1, 1, '#222'); p(14, 19, 1, 1, '#222');
+      p(6, 4, 7, 5, '#4a3a2c'); p(7, 5, 5, 3, ['#e8d9a8', '#7fb3c8', '#d8765a', '#a7c48c'][v]);
+      p(34, 13, 10, 7, '#5b4030'); p(35, 6, 8, 6, '#1c2230'); p(36, 7, 6, 4, '#5c8fae'); p(45, 5, 1, 15, '#c9b27a'); p(43, 4, 5, 3, '#ffe7a3');
+    },
+    condo(p, w, v) {
+      const wall = ['#e6dccb', '#c4d0d6', '#dccbd0', '#cfd6c4'][v]; p(0, 0, w, 23, wall); p(0, 20, w, 3, '#a07850');
+      window_(p, 26, 4, 24, 12); p(37, 4, 1, 12, '#eee');
+      p(5, 12, 18, 7, '#eceff2'); p(3, 9, 2, 10, '#6b4a35'); p(6, 11, 5, 3, '#fff'); p(11, 13, 12, 6, ['#6b88b0', '#c1694f', '#6fa08a', '#8d79ad'][v]);
+      p(28, 14, 16, 5, '#d1c4ae'); p(28, 12, 16, 3, '#e0d5c1'); p(56, 10, 20, 10, '#f4f4f0'); p(56, 10, 20, 2, '#3b3b42'); p(58, 3, 7, 5, '#8c6a4c'); p(68, 3, 7, 5, '#8c6a4c'); p(60, 7, 3, 3, '#c94f3d'); p(66, 14, 1, 4, '#888'); p(52, 1, 1, 5, '#333'); p(50, 5, 5, 2, '#ffe7a3');
+    },
+    penthouse(p, w, v) {
+      p(0, 0, w, 23, '#2d3346'); p(0, 20, w, 3, '#c9a56a'); window_(p, 6, 3, 58, 15); for (let i = 20; i < 64; i += 15) p(i, 3, 1, 15, '#c9a56a');
+      p(12, 14, 26, 5, '#f2ece0'); p(12, 11, 26, 4, '#fffaf0'); p(11, 13, 2, 6, '#d8cfbd'); p(37, 13, 2, 6, '#d8cfbd');
+      p(70, 9, 18, 9, '#121318'); p(68, 12, 20, 3, '#121318'); p(70, 15, 1, 5, '#121318'); p(86, 15, 1, 5, '#121318'); p(71, 13, 12, 1, '#fff');
+      p(95, 6, 1, 14, '#c9a56a'); p(92, 4, 7, 4, '#ffedb5'); p(101, 5, 9, 11, '#c9a56a'); p(102, 6, 7, 9, ['#c94f3d', '#3f7fa8', '#d9a441', '#6a9d74'][v]); p(48, 0, 1, 4, '#c9a56a'); p(44, 3, 9, 2, '#ffedb5');
+    },
+    office(p, w, v) {
+      p(0, 0, w, 23, ['#c5ccd2', '#cfc8ba', '#b9c6c4', '#c9c5d0'][v]); p(0, 20, w, 3, '#5b6673'); for (let i = 6; i < w; i += 22) p(i, 1, 12, 1, '#fffbe6');
+      window_(p, 4, 4, 18, 8); window_(p, 40, 4, 18, 8);
+      for (let i = 0; i < 3; i++) { const x = 4 + i * 20; p(x, 14, 15, 2, '#8a6a4b'); p(x + 1, 16, 1, 4, '#4a3a2c'); p(x + 13, 16, 1, 4, '#4a3a2c'); p(x + 8, 9, 6, 4, '#20262f'); p(x + 9, 10, 4, 2, '#7cc4e0'); p(x + 10, 13, 2, 1, '#20262f'); }
+      p(26, 3, 9, 8, '#f7f7f2'); p(27, 5, 6, 1, '#c94f3d'); p(27, 7, 4, 1, '#3d6fa8');
+    },
+    corporate(p, w, v) {
+      const a = ['#24466b', '#6b2f2f', '#2f5b4c', '#4a3f6b'][v]; p(0, 0, w, 23, '#dfe3e6'); p(0, 20, w, 3, a); for (let i = 8; i < w; i += 24) p(i, 1, 14, 1, '#fffbe6');
+      window_(p, 40, 4, 48, 9); for (let i = 52; i < 88; i += 12) p(i, 4, 1, 9, '#99a'); p(3, 3, 30, 12, a); p(7, 6, 5, 5, '#fff'); p(15, 6, 13, 2, '#fff'); p(15, 9, 9, 1, '#fff'); p(5, 15, 24, 5, '#8a6a4b'); p(5, 15, 24, 1, '#b08a63');
+      p(42, 14, 40, 2, '#6e4b33'); p(46, 16, 2, 4, '#40302a'); p(76, 16, 2, 4, '#40302a'); for (let i = 45; i < 80; i += 9) p(i, 12, 3, 2, '#f2f2f2');
+      p(94, 2, 1, 18, '#8fa7b5'); p(98, 14, 24, 2, '#6e4b33'); p(100, 16, 1, 4, '#40302a'); p(120, 16, 1, 4, '#40302a'); p(108, 9, 8, 5, '#20262f'); p(109, 10, 6, 3, '#7cc4e0'); p(98, 3, 24, 5, '#8c6a4c'); for (let i = 99; i < 121; i += 3) p(i, 4, 2, 4, SHIRT[(i + v) % 8]);
+    },
+    hotdog(p, w) {
+      p(0, 0, w, 23, '#f0c33c'); p(0, 20, w, 3, '#7c2a22'); for (let i = 0; i < w; i += 8) p(i, 3, 4, 3, '#c8322b'), p(i + 4, 3, 4, 3, '#fff');
+      p(2, 13, 28, 7, '#c8322b'); p(2, 13, 28, 1, '#fff'); p(6, 7, 14, 4, '#d9a05a'); p(5, 8, 16, 2, '#a8432e'); p(7, 8, 2, 1, '#f7d53b'); p(11, 8, 2, 1, '#f7d53b'); p(15, 8, 2, 1, '#4d8f3a'); p(24, 9, 2, 4, '#f7d53b'); p(27, 9, 2, 4, '#4d8f3a');
+    },
+    shop(p, w, v) {
+      const a = ['#2f7f86', '#b5475e', '#8a6bb0', '#cf7f35'][v]; p(0, 0, w, 23, '#f3ead9'); p(0, 20, w, 3, '#9b8a72'); p(0, 0, w, 4, a); for (let i = 0; i < w; i += 6) p(i, 4, 3, 2, a);
+      for (let r = 0; r < 2; r++) { p(4, 11 + r * 5, 24, 1, '#8a6a4b'); for (let i = 0; i < 6; i++) p(5 + i * 4, 8 + r * 5, 3, 3, SHIRT[(i * 3 + r + v) % 8]); }
+      p(34, 9, 1, 11, '#777'); p(48, 9, 1, 11, '#777'); p(34, 9, 15, 1, '#777'); for (let i = 0; i < 4; i++) p(35 + i * 3, 10, 2, 7, SHIRT[(i * 5 + v) % 8]); p(52, 14, 10, 6, a); p(54, 11, 5, 3, '#2a2f38');
+    },
+    restaurant(p, w) {
+      p(0, 0, w, 23, '#7d2e27'); p(0, 20, w, 3, '#3c2a22'); for (let y = 1; y < 12; y += 3) for (let i = (y % 2) * 4; i < 34; i += 8) p(i, y, 6, 2, '#8f3b31');
+      p(4, 5, 22, 13, '#4a4f57'); p(7, 9, 12, 7, '#1c1412'); p(8, 12, 10, 4, '#ff8a2a'); p(10, 13, 6, 3, '#ffd34d'); p(2, 18, 28, 2, '#8a8f97');
+      p(36, 2, 56, 11, '#2f4a3a'); p(38, 4, 14, 1, '#f3ead9'); p(38, 6, 10, 1, '#f3ead9'); p(38, 8, 12, 1, '#f3ead9'); p(70, 3, 16, 9, '#e8b13c'); p(72, 5, 12, 5, '#c8322b'); p(74, 6, 2, 1, '#fff2c4'); p(79, 7, 2, 1, '#fff2c4');
+      for (let i = 0; i < 3; i++) { const x = 38 + i * 19; p(x, 14, 14, 2, '#fff'); for (let k = 0; k < 14; k += 4) p(x + k, 14, 2, 2, '#c8322b'); p(x + 6, 16, 2, 4, '#222'); p(x + 5, 12, 5, 2, '#e8b13c'); p(x + 7, 1, 1, 6, '#222'); p(x + 5, 6, 5, 2, '#ffd98a'); }
+    },
+    blues(p, w) {
+      p(0, 0, w, 23, '#191a3a'); p(0, 20, w, 3, '#0d0d1c'); p(4, 3, 26, 8, '#0d0d1c'); p(5, 4, 24, 1, '#38b6ff'); p(5, 9, 24, 1, '#38b6ff'); p(7, 6, 2, 2, '#ff4d8d'); p(11, 6, 2, 2, '#ff4d8d'); p(15, 6, 4, 2, '#ff4d8d'); p(21, 6, 2, 2, '#ff4d8d'); p(25, 6, 2, 2, '#ff4d8d');
+      p(2, 14, 30, 6, '#5b3423'); p(2, 14, 30, 1, '#a8693f'); for (let i = 5; i < 30; i += 5) p(i, 11, 2, 3, ['#4d8f3a', '#c9a23c', '#a83c2e'][i % 3]);
+      p(66, 17, 44, 3, '#6e4b33'); p(66, 2, 3, 15, '#8d1f2d'); p(107, 2, 3, 15, '#8d1f2d'); p(66, 1, 44, 2, '#8d1f2d'); p(88, 10, 7, 7, '#c8322b'); p(89, 11, 5, 5, '#f3ead9'); p(97, 9, 5, 1, '#e8c33c'); p(74, 6, 1, 11, '#999'); p(73, 5, 3, 2, '#333');
+      p(78, 0, 4, 1, '#ffe98a'); for (let i = 0; i < 2; i++) { p(40 + i * 13, 15, 8, 1, '#a8693f'); p(43 + i * 13, 16, 2, 4, '#333'); p(43 + i * 13, 13, 2, 2, '#ffb84d'); }
+    },
+    hotel(p, w, v) {
+      p(0, 0, w, 23, ['#c8b48f', '#a5b5c4', '#c2a0a0', '#a9b89a'][v]); p(0, 20, w, 3, '#6d2f38'); window_(p, 30, 4, 13, 10); p(28, 3, 3, 13, '#8d3b46'); p(42, 3, 3, 13, '#8d3b46');
+      p(2, 8, 3, 12, '#5b3a28'); p(4, 14, 22, 5, '#f7f4ec'); p(5, 12, 6, 3, '#fff'); p(12, 14, 14, 5, '#8d3b46'); p(7, 3, 10, 6, '#5b3a28'); p(8, 4, 8, 4, ['#7fb3c8', '#e3bd6b', '#6fa08a', '#c97b5e'][v]); p(21, 6, 4, 3, '#ffe7a3'); p(22, 9, 1, 4, '#5b3a28');
+    },
+    observatory(p, w) {
+      p(0, 0, w, 23, '#1c2c40'); p(0, 20, w, 3, '#38475a'); window_(p, 4, 2, w - 8, 15); for (let i = 24; i < w - 6; i += 20) p(i, 2, 1, 15, '#38475a'); p(4, 17, w - 8, 1, '#d5dde5'); for (let i = 6; i < w - 6; i += 8) p(i, 17, 1, 3, '#d5dde5');
+      for (let i = 0; i < 4; i++) { const x = 18 + i * 36; p(x, 12, 6, 3, '#aeb8c2'); p(x + 2, 15, 2, 5, '#77828e'); }
+    },
+    pool(p, w) {
+      p(0, 0, w, 23, '#cfeaf0'); window_(p, 6, 3, w - 12, 8); for (let i = 26; i < w - 8; i += 20) p(i, 3, 1, 8, '#fff'); p(0, 15, w, 8, '#e9f6f8'); p(14, 16, w - 28, 7, '#2aa5c9'); p(14, 16, w - 28, 1, '#a6e6f5'); for (let i = 18; i < w - 18; i += 12) p(i, 19, 6, 1, '#6fd0e6');
+      p(3, 11, 9, 2, '#e8b13c'); p(3, 13, 1, 2, '#888'); p(11, 13, 1, 2, '#888'); p(w - 10, 9, 1, 7, '#99a'); p(w - 6, 9, 1, 7, '#99a'); p(w - 10, 11, 5, 1, '#99a'); p(w - 10, 13, 5, 1, '#99a');
+    },
+    gym(p, w) {
+      p(0, 0, w, 23, '#39404c'); p(0, 20, w, 3, '#1d2127'); p(4, 3, w - 8, 9, '#8fa7b5'); p(6, 4, 14, 7, '#a9c0cc'); p(0, 13, w, 1, '#e8112d');
+      for (let i = 0; i < 2; i++) { const x = 5 + i * 20; p(x, 18, 14, 2, '#111'); p(x + 12, 9, 2, 10, '#777'); p(x + 9, 9, 5, 2, '#c8483c'); }
+      p(48, 17, 26, 1, '#aaa'); p(48, 14, 3, 6, '#111'); p(71, 14, 3, 6, '#111'); p(54, 18, 14, 2, '#c8483c');
+    },
+    maintenance(p, w) {
+      p(0, 0, w, 23, '#8b8f86'); p(0, 20, w, 3, '#55584f'); p(2, 3, 18, 10, '#6d5a41'); p(4, 5, 2, 6, '#c8483c'); p(8, 5, 1, 6, '#ddd'); p(7, 5, 3, 2, '#ddd'); p(13, 5, 4, 2, '#e8b13c'); p(14, 7, 2, 4, '#8a6a4b'); p(2, 15, 18, 2, '#8a6a4b'); p(4, 17, 1, 3, '#443'); p(17, 17, 1, 3, '#443');
+      p(26, 6, 11, 14, '#4d6a7d'); p(28, 9, 3, 3, '#ddd'); p(33, 9, 2, 2, '#e8112d'); p(30, 0, 3, 6, '#a5632f'); p(40, 1, 3, 19, '#a5632f'); p(38, 9, 7, 2, '#c97b3e');
+    },
+    skylobby(p, w) {
+      p(0, 0, w, 23, '#e7dcc6'); p(0, 20, w, 3, '#8c7a60'); for (let i = 2; i < w; i += 25) { p(i, 2, 4, 18, '#c6b18a'); p(i, 2, 4, 1, '#8c7a60'); } window_(p, 10, 4, 13, 9); window_(p, 57, 4, 13, 9);
+      p(33, 4, 16, 6, '#1c3f5e'); star(p, 40, 6); p(31, 15, 18, 5, '#7a5236'); p(31, 15, 18, 1, '#c6b18a'); p(12, 16, 9, 2, '#a8433a'); p(13, 18, 1, 2, '#333'); p(19, 18, 1, 2, '#333'); p(60, 12, 5, 5, '#4d8f4a'); p(61, 17, 3, 3, '#a5632f');
+    },
+  };
+  function star(p, x, y) { p(x, y - 1, 1, 4, '#ff3b4e'); p(x - 1, y, 3, 2, '#ff3b4e'); }
+  function window_(p, x, y, w, h) { p(x - 1, y - 1, w + 2, h + 2, '#f1efe8'); p(x, y, w, h, 'GLASS'); }
+
+  const cache = new Map();
+  /* state: day, lit (evening), dark (nobody up), vacant */
+  function room(type, v, state) {
+    const k = type + v + state; let c = cache.get(k); if (c) return c;
+    const w = CT.UNITS[type].w * CW; c = canvas(w, FH); const x = c.getContext('2d');
+    const glass = { day: '#7fc4ec', lit: '#1b2850', dark: '#1d2b52', vacant: '#6f8794' }[state], day = state === 'day';
+    // Every shape gets a light top edge, a dark lower edge and dithered shade, as if lit from above.
+    const p = (a, b, d, e, col) => {
+      const R = (i, j, k, l, c1) => { x.fillStyle = c1; x.fillRect(i, j, k, l); }; a = Math.round(a);
+      if (col === 'GLASS') {
+        R(a, b, d, e, glass); dither(x, a, b, d, e, day ? '#d6f0f7' : '#4a3a6e', 0, 0.85);
+        if (e >= 8) for (let i = 0; i < d;) { const n = 2 + Math.floor(hash(i + a * 7 + v) * 3), t = 1 + Math.floor(hash(i * 3 + a + v) * (e / 3)); R(a + i, b + e - t, Math.min(n, d - i), t, day ? '#6f9dbb' : '#141b3a'); if (!day && t > 1) R(a + i, b + e - t + 1, 1, 1, '#ffd48a'); i += n; }
+        if (day) for (let i = 0; i < Math.min(e, d) - 2; i++) { R(a + 1 + i, b + e - 3 - i > b ? b + e - 3 - i : b, 1, 1, '#eefaff'); } R(a, b, d, 1, day ? '#5b9cc4' : '#0f1734'); return;
+      }
+      if (d >= w - 1 && e >= 15) { R(a, b, d, e, col); for (let i = 2; i < d; i += 6) R(a + i, b, 1, e, tone(col, 1.12)); dither(x, a, b, d, 7, tone(col, 0.74), 0.7, 0); R(a, b + 1, d, 1, tone(col, 0.62)); dither(x, a, b + e - 8, d, 8, tone(col, 0.86), 0, 0.5); return; }
+      R(a, b, d, e, col); if (d >= w - 1) { R(a, b, d, 1, tone(col, 1.35)); if (e > 1) R(a, b + e - 1, d, 1, tone(col, 0.6)); if (e === 3) for (let i = 5; i < d; i += 11) R(a + i, b + 1, 1, 2, tone(col, 0.6)); return; }
+      if (d >= 3 && e >= 3) { if (e >= 5 && d >= 5) dither(x, a, b + (e >> 1), d, e - (e >> 1), tone(col, 0.68), 0.15, 0.7); R(a, b, d, 1, tone(col, 1.4)); R(a, b + 1, 1, e - 1, tone(col, 1.15)); R(a + d - 1, b + 1, 1, e - 1, tone(col, 0.62)); R(a, b + e - 1, d, 1, tone(col, 0.48)); if (d >= 5) { x.fillStyle = 'rgba(16,12,36,.32)'; x.fillRect(a + 1, b + e, d, 1); x.fillRect(a + d, b + 1, 1, e); } }
+      else if (d >= 5 && e <= 2) { if (e === 2) R(a, b + 1, d, 1, tone(col, 0.6)); x.fillStyle = 'rgba(16,12,36,.32)'; x.fillRect(a + 1, b + e, d - 1, 1); }
+      else if (e >= 6 && d === 2) R(a + 1, b, 1, e, tone(col, 0.6));
+    };
+    if (state === 'vacant') {
+      p(0, 0, w, 23, '#5d5a55'); p(0, 20, w, 3, '#45423e'); for (let i = 8; i < w; i += 14) p(i, 0, 1, 20, '#69655f'); p(w / 2 - 8, 6, 16, 9, '#e9dfc7'); p(w / 2 - 6, 8, 12, 1, '#c8322b'); p(w / 2 - 6, 10, 12, 1, '#6b665d'); p(w / 2 - 4, 12, 8, 1, '#6b665d');
+    } else {
+      ROOMS[type](p, w, v);
+      if (state === 'lit') { x.fillStyle = 'rgba(255,176,70,.12)'; x.fillRect(0, 0, w, 23); for (let i = 14; i < w; i += 34) { x.fillStyle = 'rgba(255,226,140,.14)'; for (let j = 0; j < 20; j += 2) x.fillRect(i - 3 - (j >> 1), j, 7 + j, 2); } }
+      if (state === 'dark') { x.fillStyle = 'rgba(14,18,52,.62)'; x.fillRect(0, 0, w, 23); }
+    }
+    x.fillStyle = '#191628'; x.fillRect(0, 0, w, 1); x.fillRect(0, 0, 1, 23); x.fillRect(w - 1, 0, 1, 23);
+    x.fillStyle = '#3b3f55'; x.fillRect(0, 23, w, 3); x.fillStyle = '#7f86a0'; x.fillRect(0, 23, w, 1); x.fillStyle = '#191628'; x.fillRect(0, 25, w, 1); for (let i = 3; i < w; i += 8) x.fillRect(i, 24, 1, 1);
+    cache.set(k, c); return c;
+  }
+
+  /* ---------- towers ---------- */
+  const SKIN_OF = {
+    sears: { wall: '#15171c', edge: '#33373f', slab: '#22252c' },
+    hancock: { wall: '#1b1a1a', edge: '#3d3a37', slab: '#262423' },
+    tribune: { wall: '#b8ab8f', edge: '#d9cfb6', slab: '#8d826b' },
+  };
+  const M = 8; // wall thickness
+  /* Left and right outer wall of a floor, in world x. */
+  function walls(T, f, top) {
+    if (T.id === 'hancock') { const k = (f - (top ? 0 : 1)) / 100 * 97; return [k - 18, T.width * CW - k + 18]; }
+    const [a, z] = T.span(f); return [a * CW - M, z * CW + M];
+  }
+  function shell(x, T, f0, f1) {
+    const S = SKIN_OF[T.id];
+    for (let f = f0; f <= f1; f++) {
+      const y = -f * FH; x.fillStyle = S.wall;
+      if (T.id === 'hancock') { const [a, z] = walls(T, f), [b, y2] = walls(T, f, true); x.beginPath(); x.moveTo(a, y + FH + 0.5); x.lineTo(b, y); x.lineTo(y2, y); x.lineTo(z, y + FH + 0.5); x.fill(); x.fillStyle = '#6b625c'; x.fillRect(b + 1, y, 2, FH); x.fillStyle = '#3d3836'; x.fillRect(b + 4, y + FH - 4, 14, 2); x.fillRect(y2 - 18, y + FH - 4, 14, 2); x.fillStyle = '#0b0a0f'; x.fillRect(y2 - 3, y, 2, FH); }
+      else {
+        const [a, z] = walls(T, f), side = sprite('wall' + T.id, M, FH, (p, c) => {
+          if (T.id === 'tribune') { p(0, 0, M, FH, '#c4b592'); for (let j = 0; j < FH; j += 7) { p(0, j, M, 1, '#8a7a5e'); p(0, j + 1, M, 1, '#e8ddbd'); p(j % 2 ? 5 : 2, j, 1, 7, '#9c8c6e'); } dither(c, 4, 0, 4, FH, '#8f7f66', 0.35, 0.35); p(0, 0, 1, FH, '#efe6c9'); p(M - 1, 0, 1, FH, '#6f614c'); }
+          else { p(0, 0, M, FH, '#1b1d2a'); p(0, 0, 1, FH, '#5a6078'); p(1, 0, 1, FH, '#343950'); p(M - 1, 0, 1, FH, '#08080f'); p(1, 19, M - 2, 1, '#3f455e'); p(1, 20, M - 2, 4, '#10111b'); p(3, 3, 2, 14, '#262a3c'); }
+        });
+        x.drawImage(side, a, y); x.drawImage(side, z - M, y);
+      }
+    }
+  }
+  /* The empty shell inside: concrete, steel columns and beams. */
+  function bareFloor(x, T, f) {
+    const [a, z] = T.span(f), c = sprite('bare', 32 * CW, FH, (p, q) => {
+      p(0, 0, 512, FH, '#363a50'); dither(q, 0, 3, 512, 20, '#262940', 0.75, 0.1); dither(q, 0, 14, 512, 9, '#454a63', 0, 0.4); p(0, 0, 512, 3, '#1d1f31'); p(0, 3, 512, 1, '#14152a');
+      for (let i = 0; i < 512; i += 64) { p(i, 1, 5, 22, '#4f556f'); p(i, 1, 1, 22, '#7f86a0'); p(i + 4, 1, 1, 22, '#20223a'); for (let j = 4; j < 22; j += 5) p(i + 2, j, 1, 1, '#a3aac0'); p(i + 5, 3, 3, 1, '#4f556f'); p(i + 5, 4, 2, 1, '#4f556f'); }
+      for (let i = 0; i < 40; i++) p(Math.floor(hash(i) * 508), 6 + Math.floor(hash(i + 90) * 14), 2, 1, i % 2 ? '#2c2f46' : '#474c66'); p(0, 23, 512, 3, '#4a4f68'); p(0, 23, 512, 1, '#7f86a0'); p(0, 25, 512, 1, '#14152a');
+    });
+    x.drawImage(c, (a % 4) * CW, 0, (z - a) * CW, FH, a * CW, -f * FH, (z - a) * CW, FH);
+  }
+  /* Everything above and around the shell that makes each tower itself. */
+  function crown(x, T, time, night) {
+    const top = -T.floors * FH, S = SKIN_OF[T.id], r = (a, b, c, d, col) => { x.fillStyle = col; x.fillRect(a, b, c, d); };
+    const beacon = (a, b) => { const on = time % 2 < 1; r(a - 1, b, 4, 4, on ? '#ff3a3a' : '#7a1c1c'); if (on && night > 0.3) { x.fillStyle = 'rgba(255,60,60,.22)'; x.beginPath(); x.arc(a + 1, b + 2, 12, 0, 7); x.fill(); } };
+    const ledge = (f, a, z) => r(a, -f * FH - 5, z - a, 6, S.edge);
+    if (T.id === 'sears') {
+      ledge(49, 23 * CW + M, 28 * CW + M); ledge(65, -M, 5 * CW - M); ledge(89, 5 * CW - M, 8 * CW - M); ledge(89, 20 * CW + M, 23 * CW + M); ledge(110, 8 * CW - M, 20 * CW + M);
+      for (const c of [10.5, 17]) { const a = c * CW; r(a - 7, top - 34, 14, 30, '#2a2d34'); r(a - 4, top - 210, 8, 176, '#e8e8ea'); r(a - 2, top - 400, 5, 190, '#d5d7db'); r(a, top - 500, 2, 100, '#e8e8ea'); for (let i = 60; i < 390; i += 40) r(a - 4, top - i, 8, 2, '#8b9099'); beacon(a, top - 504); beacon(a, top - 212); }
+    } else if (T.id === 'hancock') {
+      const [a, z] = walls(T, 100, true); r(a, top - 6, z - a, 7, S.edge); r(a + 30, top - 34, z - a - 60, 28, '#201f1f'); for (let i = a + 36; i < z - 36; i += 8) r(i, top - 28, 3, 20, '#36322f');
+      for (const c of [a + 80, z - 84]) { r(c - 6, top - 70, 14, 36, '#4a4643'); for (let i = 0; i < 9; i++) r(c - (i < 5 ? 3 : 1), top - 110 - i * 42, i < 5 ? 8 : 4, 42, i % 2 ? '#efeeea' : '#c23a31'); r(c, top - 520, 2, 74, '#ddd'); beacon(c, top - 524); beacon(c, top - 282); }
+    } else {
+      const pin = (px, py, h) => { r(px - 4, py - h, 8, h, '#c9bda2'); r(px - 3, py - h - 8, 6, 8, '#b8ab8f'); r(px - 1, py - h - 16, 2, 8, '#d9cfb6'); };
+      const y5 = -5 * FH, y25 = -25 * FH, y31 = -31 * FH;
+      ledge(5, -M, 2 * CW - M); ledge(5, 18 * CW + M, 20 * CW + M); pin(-2, y5, 14); pin(20 * CW + 2, y5, 14); ledge(25, 2 * CW - M, 5 * CW - M); ledge(25, 15 * CW + M, 18 * CW + M);
+      // flying buttresses
+      for (const s of [-1, 1]) { const o = s < 0 ? 2 * CW - 2 : 18 * CW + 2, i = s < 0 ? 5 * CW - M : 15 * CW + M; pin(o, y25, 52); x.strokeStyle = '#cbbfa4'; x.lineWidth = 6; for (const k of [40, 88]) { x.beginPath(); x.moveTo(o, y25 - k + 22); x.quadraticCurveTo((o + i) / 2, y25 - k - 34, i, y25 - k - 38); x.stroke(); } const o2 = s < 0 ? 5 * CW - 2 : 15 * CW + 2; ledge(31, s < 0 ? 5 * CW - M : 13 * CW + M, s < 0 ? 7 * CW - M : 15 * CW + M); pin(o2, y31, 34); x.lineWidth = 5; x.beginPath(); x.moveTo(o2, y31 - 16); x.quadraticCurveTo((o2 + (s < 0 ? 7 * CW : 13 * CW)) / 2, y31 - 62, s < 0 ? 7 * CW - M : 13 * CW + M, y31 - 66); x.stroke(); }
+      ledge(36, 7 * CW - M, 13 * CW + M); for (let c = 0; c < 7; c++) pin((7 + c) * CW, top - 4, c % 3 ? 10 : 24); r(9 * CW, top - 34, 2 * CW, 30, '#b8ab8f'); r(9 * CW + 6, top - 28, 5, 20, '#5a4f3d'); r(9 * CW + 20, top - 28, 5, 20, '#5a4f3d');
+      r(10 * CW - 1, top - 120, 2, 88, '#ddd'); const w = Math.sin(time * 4) * 2; r(10 * CW + 1, top - 119, 30, 5, '#8fd0ee'); r(10 * CW + 1, top - 114 + w * 0.3, 30, 5, '#fff'); r(10 * CW + 1, top - 109, 30, 5, '#8fd0ee'); for (let i = 0; i < 4; i++) r(10 * CW + 5 + i * 7, top - 113 + w * 0.3, 3, 3, '#e8112d');
+    }
+  }
+  /* The Hancock's X braces. */
+  function braces(x, T, alpha, col) {
+    if (T.id !== 'hancock') return; x.save(); x.globalAlpha = alpha; x.strokeStyle = col || '#0e0d0d'; x.lineWidth = 9;
+    for (const [a, b] of [[0, 18], [18, 36], [36, 54], [54, 72], [72, 90], [90, 100]]) {
+      const L = f => f / 100 * 97 - 12, R_ = f => T.width * CW - f / 100 * 97 + 12;
+      x.beginPath(); if (b === 100) { x.moveTo(L(a), -a * FH); x.lineTo((L(100) + R_(100)) / 2, -b * FH); x.lineTo(R_(a), -a * FH); } else { x.moveTo(L(a), -a * FH); x.lineTo(R_(b), -b * FH); x.moveTo(R_(a), -a * FH); x.lineTo(L(b), -b * FH); }
+      x.moveTo(L(a), -a * FH); x.lineTo(R_(a), -a * FH); x.stroke();
+    } x.restore();
+  }
+  /* Six-pointed Chicago flag star. */
+  function flagStar(x, cx, cy, r, col) { x.fillStyle = col; x.beginPath(); for (let i = 0; i < 12; i++) { const a = -Math.PI / 2 + i * Math.PI / 6, q = i % 2 ? r * 0.42 : r; x.lineTo(cx + Math.cos(a) * q, cy + Math.sin(a) * q); } x.fill(); }
+
+  /* ---------- skyline: a mask to tint, shading to lay over it, and lit windows ---------- */
+  function strip(seed, w, h, landmarks) {
+    const m = canvas(w, h), l = canvas(w, h), sh = canvas(w, h), a = m.getContext('2d'), b = l.getContext('2d'), s = sh.getContext('2d'); a.fillStyle = '#fff'; let n = 0;
+    const HI = 'rgba(255,240,215,.3)', LO = 'rgba(16,14,48,.34)', WN = 'rgba(16,18,56,.26)';
+    const bld = (X, top, ww) => {
+      X = Math.round(X); top = Math.round(top); ww = Math.round(ww); a.fillRect(X, top, ww, h - top); s.clearRect(X, top, ww, h); b.clearRect(X, top, ww, h);
+      s.fillStyle = HI; s.fillRect(X, top, 1, h); s.fillRect(X, top, ww, 1); s.fillStyle = LO; const dk = Math.max(2, Math.floor(ww * 0.3)); s.fillRect(X + ww - dk, top + 1, dk, h); dither(s, X + ww - dk * 2, top + 1, dk, h - top, 'rgba(16,14,48,.3)', 0.5, 0.5);
+      const kind = n % 3; for (let y = top + 3; y < h - 2; y += 3) for (let i = X + 2; i < X + ww - 2; i += kind === 1 ? 2 : 3) { s.fillStyle = WN; s.fillRect(i, y, kind === 2 ? 2 : 1, kind === 1 ? 2 : 1); if (hash(++n + seed * 999) < 0.32) { b.fillStyle = hash(n) < 0.7 ? '#ffd27a' : hash(n) < 0.85 ? '#ff9d5c' : '#d4ecff'; b.fillRect(i, y, 1, 1); } }
+    };
+    for (let x = -6; x < w;) { const r = hash(seed * 77 + x), ww = 11 + Math.floor(r * 20), top = h * (1 - 0.2 - 0.36 * hash(seed * 31 + x * 3)); n = Math.floor(r * 90);
+      if (r > 0.72) { a.fillRect(x + (ww >> 1), top - 11, 1, 12); } else if (r < 0.3) bld(x + 3, top - 5, ww - 6); else if (r < 0.48) { a.fillRect(x + 4, top - 6, 6, 4); a.fillRect(x + 5, top - 7, 4, 1); a.fillRect(x + 4, top - 2, 1, 3); a.fillRect(x + 9, top - 2, 1, 3); s.fillStyle = LO; s.fillRect(x + 8, top - 6, 2, 4); } bld(x, top, ww); x += ww + Math.floor(r * 3); }
+    if (landmarks) {
+      let X = Math.round(w * 0.14); for (let y = Math.round(h * 0.28); y < h; y++) { const k = Math.floor((y - h * 0.28) / h * 7); a.fillRect(X + 5 - k, y, 18 + 2 * k, 1); s.clearRect(X + 5 - k, y, 18 + 2 * k, 1); b.clearRect(X + 5 - k, y, 18 + 2 * k, 1); s.fillStyle = HI; s.fillRect(X + 5 - k, y, 1, 1); s.fillStyle = LO; s.fillRect(X + 17 + k, y, 6, 1); if (y % 3 === 0) for (let i = X + 6; i < X + 20; i += 2) if (hash(y * 40 + i) < 0.3) { b.fillStyle = '#ffd27a'; b.fillRect(i, y, 1, 1); } } a.fillRect(X + 9, h * 0.08, 1, h * 0.2); a.fillRect(X + 18, h * 0.08, 1, h * 0.2);
+      X = Math.round(w * 0.79); bld(X, h * 0.52, 34); bld(X, h * 0.4, 28); bld(X + 6, h * 0.25, 22); bld(X + 9, h * 0.14, 15); a.fillRect(X + 12, 0, 1, h * 0.2); a.fillRect(X + 20, 0, 1, h * 0.2); bld(w * 0.6, h * 0.26, 17); bld(w * 0.35, h * 0.36, 19);
+    }
+    return { m, l, sh, w, h };
+  }
+  /* Three-tone cloud built from overlapping puffs. */
+  const cloud = i => sprite('cloud' + i, 64, 24, p => { const puffs = Array.from({ length: 7 }, (_, k) => [8 + k * 8 + hash(i * 50 + k) * 4, 15 - Math.sin((k + 0.5) / 7 * Math.PI) * 6 * (0.6 + hash(i + k * 9)), 4 + hash(i * 7 + k) * 4 + Math.sin((k + 0.5) / 7 * Math.PI) * 2]); for (let y = 0; y < 21; y++) for (let x = 0; x < 64; x++) { let d = 9; for (const [a, b, r] of puffs) { const q = Math.hypot(x - a, (y - b) * 1.25) / r; if (q < 1) d = Math.min(d, (y - b) / r); } if (d < 9) { const v = d * 9 + BAYER[(y & 3) * 4 + (x & 3)] / 4 - 2; p(x, y, 1, 1, v < -2 ? '#ffffff' : v < 3 ? '#e6eef8' : '#b4c6e2'); } } });
+  const disc = (key, r, a, b) => sprite('disc' + key, r * 2 + 13, r * 2 + 13, (p, x) => { const c = r + 6; for (let j = 0; j < r * 2 + 13; j++) for (let i = 0; i < r * 2 + 13; i++) { const d = Math.hypot(i - c, j - c), k = BAYER[(j & 3) * 4 + (i & 3)] / 16; if (d <= r) p(i, j, 1, 1, (j - c) / r * 0.5 + 0.5 > k * 0.6 + 0.35 ? b : a); else if (d < r + 6 && k < 0.5 * (1 - (d - r) / 6)) p(i, j, 1, 1, b); } });
+  const tree = (col, winter) => sprite('tree' + col + winter, 34, 48, p => {
+    p(15, 26, 4, 21, '#5a3d2c'); p(15, 26, 1, 21, '#8a6242'); p(18, 26, 1, 21, '#33211f'); if (winter) { for (const [a, b, n] of [[14, 27, -1], [19, 23, 1], [14, 20, -1], [19, 32, 1]]) for (let i = 0; i < 8; i++) { p(a + n * i, b - i, 2, 2, '#5a3d2c'); if (i % 2) p(a + n * i, b - i - 1, 2, 1, '#eef4fa'); } p(15, 14, 3, 13, '#5a3d2c'); return; }
+    for (const [cx, cy, r] of [[10, 24, 8], [23, 24, 9], [16, 14, 11], [8, 17, 6], [26, 16, 6]]) for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) if (Math.hypot(i, j) < r - hash(i * 31 + j * 17 + cx) * 1.6) { const v = (i + j * 1.4) / r + BAYER[((cy + j) & 3) * 4 + ((cx + i) & 3)] / 14 - 0.5; p(cx + i, cy + j, 1, 1, tone(col, v < -0.75 ? 1.4 : v < -0.05 ? 1.12 : v < 0.7 ? 0.85 : 0.6)); }
+  }, '#1c1a2c');
+  const car = (col, dir, taxi) => sprite('car' + col + dir, 44, 20, (p, x) => {
+    if (dir < 0) { x.translate(44, 0); x.scale(-1, 1); }
+    p(3, 8, 38, 7, col); p(3, 8, 38, 1, tone(col, 1.5)); p(3, 12, 38, 3, tone(col, 0.7)); p(11, 2, 19, 6, col); p(12, 2, 17, 1, tone(col, 1.5)); p(9, 5, 2, 3, col); p(30, 5, 3, 3, col); p(12, 4, 8, 4, '#26355c'); p(21, 4, 8, 4, '#26355c'); p(12, 4, 4, 1, '#8fc6e8'); p(21, 4, 4, 1, '#8fc6e8'); p(20, 9, 1, 5, tone(col, 0.55)); p(22, 10, 3, 1, tone(col, 0.5)); p(39, 9, 2, 2, '#fff3b8'); p(3, 9, 2, 2, '#e8303f'); p(2, 13, 40, 1, '#aab2c4');
+    if (taxi) { p(17, 0, 7, 2, '#fff3b8'); for (let i = 5; i < 38; i += 4) p(i, 11, 2, 1, '#1a1622'); } for (const q of [8, 29]) { p(q, 12, 7, 6, '#16131f'); p(q + 1, 11, 5, 8, '#16131f'); p(q + 2, 13, 3, 3, '#aab2c4'); }
+  }, '#16131f');
+  const train = (lit) => sprite('train' + lit, 94, 32, p => {
+    p(2, 4, 90, 24, '#c3cbdc'); p(3, 3, 88, 1, '#8b94ab'); p(2, 4, 90, 2, '#f4f7ff'); for (let j = 8; j < 22; j += 3) p(2, j, 90, 1, '#a4adc3'); p(2, 21, 90, 3, '#2c63b8'); p(2, 21, 90, 1, '#6fa4ea'); p(2, 24, 90, 1, '#d23446'); p(2, 25, 90, 3, '#6b748c'); for (let j = 0; j < 5; j++) { const q = 7 + j * 17; const door = j === 1 || j === 3; p(q, 8, 12, door ? 18 : 9, '#1c2340'); p(q + 1, 9, 10, door ? 16 : 7, lit ? '#ffe08a' : '#5a86ad'); p(q + 1, 9, 10, 2, lit ? '#fff6cf' : '#a5d4ee'); if (door) p(q + 6, 9, 1, 16, '#1c2340'); else p(q + 4, 12, 3, 4, '#3a3350'); } for (const q of [8, 70]) { p(q, 28, 16, 3, '#20202e'); p(q + 2, 28, 3, 3, '#6b748c'); p(q + 11, 28, 3, 3, '#6b748c'); }
+  }, '#16131f');
+
+  CT.Art = { CW, FH, hash, canvas, person, room, shell, walls, crown, braces, bareFloor, flagStar, strip, SKIN_OF, tone, dither, skyStrip, outline, sprite, cloud, disc, tree, car, train, BAYER };
+})(globalThis);

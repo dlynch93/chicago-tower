@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Chicago Tower</title>
+<meta name="description" content="Fill the Sears Tower, the John Hancock Center or the Tribune Tower and keep it out of foreclosure.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%2315171c' d='M4 31V16h5V9h4V3h6v6h4v5h5v17z'/%3E%3Cpath fill='%238fd0ee' d='M15 0h1v4h-1z'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Big+Shoulders+Display:wght@700;800;900&display=swap">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<main id="game" hidden>
+  <canvas id="view" tabindex="0" aria-label="The tower. Choose a unit from the build list, then click a floor to place it."></canvas>
+  <header id="bar">
+    <button id="menuBtn" class="plain" aria-label="Menu"><i class="burger"></i></button>
+    <div class="who"><b id="tName"></b><span id="date"></span></div>
+    <button id="moneyBtn" class="stat plain" aria-label="Open finances"><span>Cash</span><b id="cash"></b></button>
+    <div class="stat net"><span>Per month</span><b id="net"></b></div>
+    <div class="stat pop"><span>People</span><b id="pop"></b></div>
+    <button id="starBtn" class="stat plain" aria-label="Show progress to the next star"><span>Rating</span><b id="stars"></b></button>
+    <div id="speed" role="group" aria-label="Game speed"><button data-s="0" aria-label="Pause">❚❚</button><button data-s="1">1×</button><button data-s="2">2×</button><button data-s="4">4×</button></div>
+  </header>
+  <div id="alarm" role="alert" hidden></div>
+  <nav id="build" aria-label="Build"></nav>
+  <aside id="goal" aria-label="Progress"></aside>
+  <aside id="info" aria-label="Selected item" hidden></aside>
+  <div id="tools">
+    <canvas id="map" width="88" height="440" aria-label="Tower map. Click to jump to a floor."></canvas>
+    <button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">−</button><button id="fit" aria-label="Show the whole tower">Fit</button><button id="mood" aria-pressed="false">Mood</button><button id="sound" aria-pressed="true">Sound</button>
+  </div>
+  <div id="hint" hidden></div>
+  <div id="toasts" aria-live="polite"></div>
+  <div id="tag" hidden></div>
+</main>
+<section id="title">
+  <canvas id="sky" aria-hidden="true"></canvas>
+  <div class="stage" style="flex:1;min-height:0">
+    <div class="head"><h1>Chicago Tower</h1><p id="pitch"></p></div>
+    <div id="pick" role="radiogroup" aria-label="Choose a tower"></div>
+  </div>
+  <div id="card"></div>
+</section>
+<dialog id="dlg"></dialog>
+<script src="js/data.js"></script>
+<script src="js/sim.js"></script>
+<script src="js/art.js"></script>
+<script src="js/view.js"></script>
+<script src="js/title.js"></script>
+<script src="js/music.js"></script>
+<script src="js/ui.js"></script>
+</body>
+</html>
