@@ -155,11 +155,38 @@
   function star(p, x, y) { p(x, y - 1, 1, 4, '#ff3b4e'); p(x - 1, y, 3, 2, '#ff3b4e'); }
   function window_(p, x, y, w, h) { p(x - 1, y - 1, w + 2, h + 2, '#f1efe8'); p(x, y, w, h, 'GLASS'); }
 
+  /* Built-in extras for gaps of one or two cells, by what is next door. */
+  const NOOKS = {
+    homes(p, w, v) {
+      p(0, 0, w, 23, ['#d8c3a0', '#a9c0b6', '#c9a7a0', '#b5b9cf'][v]); p(0, 20, w, 3, '#7a5236'); p(3, 5, 10, 8, '#c9973f'); for (let i = 0; i < 3; i++) for (let j = 0; j < 2; j++) p(4 + i * 3, 6 + j * 3, 2, 2, '#6b4a20');
+      p(5, 17, 6, 3, '#a0522d'); p(4, 14, 8, 3, '#3f8f4f'); if (w < 20) return;
+      const bike = ['#c8322b', '#2f6fb0', '#d9a441', '#3f8f4f'][v]; for (const a of [16, 24]) { p(a, 14, 5, 1, '#23263a'); p(a, 19, 5, 1, '#23263a'); p(a - 1, 15, 1, 4, '#23263a'); p(a + 5, 15, 1, 4, '#23263a'); } p(18, 11, 8, 1, bike); p(19, 12, 1, 5, bike); p(22, 12, 1, 4, bike); p(25, 9, 1, 7, bike); p(24, 9, 4, 1, '#23263a'); p(17, 10, 4, 1, '#23263a');
+    },
+    office(p, w, v) {
+      p(0, 0, w, 23, ['#cdd6df', '#d9d3c6', '#c6d3cd', '#d3ccd9'][v]); p(0, 20, w, 3, '#5a6072'); p(5, 5, 6, 6, '#6fb8e6'); p(6, 4, 4, 1, '#d6f0f7'); p(4, 11, 8, 9, '#eef1f5'); p(6, 13, 1, 2, '#c8322b'); p(9, 13, 1, 2, '#2f6fb0'); if (w < 20) return;
+      p(16, 12, 12, 8, '#e6e8ec'); p(16, 10, 12, 2, '#4a5068'); p(18, 14, 8, 1, '#8d93a8'); p(24, 11, 2, 1, '#6ff0b4'); p(17, 4, 9, 4, '#f4f4f0'); p(18, 5, 5, 1, ['#c8322b', '#2f6fb0', '#3f8f4f', '#d9a441'][v]);
+    },
+    hotel(p, w, v) {
+      p(0, 0, w, 23, ['#8f4f5a', '#4f6a86', '#7a6a4a', '#5f5488'][v]); p(0, 20, w, 3, '#c9973f'); p(3, 4, 10, 16, ['#c8322b', '#2f7f86', '#c8322b', '#d9823a'][v]); p(4, 6, 6, 9, '#ffe7a3'); for (let j = 0; j < 3; j++) for (let i = 0; i < 2; i++) p(5 + i * 3, 7 + j * 3, 1, 2, ['#c8322b', '#3f8f4f', '#2f6fb0'][j]); p(11, 8, 1, 3, '#f4f4f0'); p(5, 17, 5, 2, '#1c2230'); if (w < 20) return;
+      p(19, 4, 8, 1, '#f5cf6e'); p(18, 5, 1, 1, '#f5cf6e'); p(27, 5, 1, 1, '#f5cf6e'); p(17, 6, 1, 11, '#f5cf6e'); p(28, 6, 1, 11, '#f5cf6e'); p(18, 12, 10, 5, '#7a4a2a'); p(19, 8, 7, 4, ['#3f6b7d', '#a8433a', '#4f7a5b', '#5c4f86'][v]); p(16, 17, 14, 2, '#d9a441'); p(18, 19, 2, 1, '#222'); p(26, 19, 2, 1, '#222');
+    },
+    shop(p, w, v) {
+      p(0, 0, w, 23, '#8d8478'); p(0, 20, w, 3, '#5b5148');
+      for (let a = 2; a + 11 < w; a += 14) { p(a, 4, 1, 16, '#4a4f68'); p(a + 11, 4, 1, 16, '#4a4f68'); for (const y of [9, 14, 19]) { p(a, y, 12, 1, '#4a4f68'); p(a + 1, y - 4, 5, 4, ['#c9955c', '#b57f48', '#d8ab74', '#a8733f'][(v + y) % 4]); p(a + 7, y - 3, 4, 3, ['#7fb3c8', '#c94f3d', '#c9955c', '#3f8f4f'][(v + y + a) % 4]); } }
+    },
+    landing(p, w, v) {
+      const pot = (a, h) => { p(a, 16, 5, 4, '#a0522d'); p(a - 1, 16 - h, 7, h, h > 4 ? '#3f8f4f' : '#5fa05a'); }; p(0, 0, w, 23, ['#b9a888', '#a8aeb8', '#b8a295', '#a3b0a0', '#8f97a8'][v]); p(0, 20, w, 3, '#6b3f3a');
+      if (w < 20) { if (v % 2) { p(3, 5, 10, 7, '#6b4a20'); p(4, 6, 8, 5, v === 1 ? '#7fb3c8' : '#d9a441'); } else p(3, 4, 10, 8, 'GLASS'); pot(5, v % 3 ? 3 : 5); return; }
+      p(6, 4, 20, 9, 'GLASS'); p(15, 4, 1, 9, '#f6eed8'); p(9, 16, 13, 2, ['#7a4a2a', '#3f6b7d', '#8f4f5a', '#7a4a2a', '#5a6072'][v]); p(10, 18, 1, 2, '#3a2418'); p(20, 18, 1, 2, '#3a2418'); if (v !== 1) pot(25, v % 2 ? 7 : 5); if (v !== 2) pot(2, v % 2 ? 3 : 6);
+    },
+  };
   const cache = new Map();
   /* state: day, lit (evening), dark (nobody up), vacant */
-  function room(type, v, state) {
-    const k = type + v + state; let c = cache.get(k); if (c) return c;
-    const w = CT.UNITS[type].w * CW, H = FH * (CT.UNITS[type].h || 1), B = H - 3; c = canvas(w, H); const x = c.getContext('2d');
+  const room = (type, v, state) => interior(type, CT.UNITS[type].w * CW, FH * (CT.UNITS[type].h || 1), v, state, ROOMS[type]);
+  const nook = (by, cells, v, state) => interior('nook ' + by + cells, cells * CW, FH, v, state, NOOKS[by]);
+  function interior(name, w, H, v, state, furnish) {
+    const k = name + v + state; let c = cache.get(k); if (c) return c;
+    const B = H - 3; c = canvas(w, H); const x = c.getContext('2d');
     const glass = { day: '#7fc4ec', lit: '#1b2850', dark: '#1d2b52', vacant: '#6f8794' }[state], day = state === 'day';
     // Every shape gets a light top edge, a dark lower edge and dithered shade, as if lit from above.
     const p = (a, b, d, e, col) => {
@@ -179,7 +206,7 @@
     if (state === 'vacant') {
       for (let o = 0; o < H; o += FH) { p(0, o, w, 23, '#5d5a55'); p(0, o + 20, w, 3, '#45423e'); for (let i = 8; i < w; i += 14) p(i, o, 1, 20, '#69655f'); } p(w / 2 - 8, 6, 16, 9, '#e9dfc7'); p(w / 2 - 6, 8, 12, 1, '#c8322b'); p(w / 2 - 6, 10, 12, 1, '#6b665d'); p(w / 2 - 4, 12, 8, 1, '#6b665d');
     } else {
-      ROOMS[type](p, w, v);
+      furnish(p, w, v);
       if (state === 'lit') { x.fillStyle = 'rgba(255,176,70,.12)'; x.fillRect(0, 0, w, B); for (let o = 0; o < H; o += FH) for (let i = 14; i < w; i += 34) { x.fillStyle = 'rgba(255,226,140,.14)'; for (let j = 0; j < 20; j += 2) x.fillRect(i - 3 - (j >> 1), o + j, 7 + j, 2); } }
       if (state === 'dark') { x.fillStyle = 'rgba(14,18,52,.62)'; x.fillRect(0, 0, w, B); }
     }
@@ -298,5 +325,5 @@
     p(2, 4, 90, 24, '#c3cbdc'); p(3, 3, 88, 1, '#8b94ab'); p(2, 4, 90, 2, '#f4f7ff'); for (let j = 8; j < 22; j += 3) p(2, j, 90, 1, '#a4adc3'); p(2, 21, 90, 3, '#2c63b8'); p(2, 21, 90, 1, '#6fa4ea'); p(2, 24, 90, 1, '#d23446'); p(2, 25, 90, 3, '#6b748c'); for (let j = 0; j < 5; j++) { const q = 7 + j * 17; const door = j === 1 || j === 3; p(q, 8, 12, door ? 18 : 9, '#1c2340'); p(q + 1, 9, 10, door ? 16 : 7, lit ? '#ffe08a' : '#5a86ad'); p(q + 1, 9, 10, 2, lit ? '#fff6cf' : '#a5d4ee'); if (door) p(q + 6, 9, 1, 16, '#1c2340'); else p(q + 4, 12, 3, 4, '#3a3350'); } for (const q of [8, 70]) { p(q, 28, 16, 3, '#20202e'); p(q + 2, 28, 3, 3, '#6b748c'); p(q + 11, 28, 3, 3, '#6b748c'); }
   }, '#16131f');
 
-  CT.Art = { CW, FH, GAP, top, floorAt, letters, textWidth, foundation, pedTunnel, subTunnel, hash, canvas, person, room, shell, walls, crown, braces, bareFloor, flagStar, strip, SKIN_OF, tone, dither, skyStrip, outline, sprite, cloud, disc, tree, car, train, BAYER };
+  CT.Art = { CW, FH, GAP, top, floorAt, letters, textWidth, foundation, pedTunnel, subTunnel, hash, canvas, person, room, nook, shell, walls, crown, braces, bareFloor, flagStar, strip, SKIN_OF, tone, dither, skyStrip, outline, sprite, cloud, disc, tree, car, train, BAYER };
 })(globalThis);

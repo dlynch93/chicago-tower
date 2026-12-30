@@ -143,4 +143,30 @@ test('sound asks for media playback first, so an iPhone on silent still plays it
     play({ audioSession: { type: 'auto' } }); is(seen.join(), 'made playback,resumed'); seen.length = 0; play({}); is(seen.join(), 'made undefined,resumed', 'other browsers');
   } finally { for (var k in was) was[k] ? Object.defineProperty(R, k, was[k]) : delete R[k]; }
 });
+/* Tribune floor 6 runs from cell 2 to 17. An elevator at 9 leaves cells 2-8 and 11-17. The pointer sits one cell in from the left of an apartment or office. */
+var lift = (t, c, a, b) => { var g = rich(t); ok(g.buildShaft('local', c, a, b).ok); return g; };
+test('a unit clicked one cell off a wall slides flush', () => { is(lift('tribune', 9, 1, 12).snap('apartment', 4, 6), 2); });
+test('a unit clicked one cell off an elevator slides flush', () => { is(lift('tribune', 9, 1, 12).snap('office', 13, 6), 11); });
+test('a unit clicked one cell off another unit slides flush', () => { var g = lift('sears', 12, 1, 20); g.build('apartment', 0, 10); is(g.snap('office', 5, 10), 3); });
+test('a unit with usable room on both sides stays where it was clicked', () => { is(lift('sears', 12, 1, 20).snap('apartment', 6, 10), 5); });
+test('sliding never moves a unit more than two cells, or onto something', () => {
+  for (var id in CT.TOWERS) { var g = lift(id, 12, 1, 20); g.build('office', 4, 8); ['hotdog', 'apartment', 'condo', 'restaurant', 'mall'].forEach(t => { var U = CT.UNITS[t]; for (var c = 0; c < g.T.width; c++) { var at = c - Math.floor((U.w - 1) / 2), to = g.snap(t, c, 8); if (!g.free(at, 8, U.w, U.h)) continue; ok(Math.abs(to - at) <= 2, t + ' moved too far'); ok(g.free(to, 8, U.w, U.h), t + ' landed on something'); } }); }
+});
+test('sliding keeps the way clear for an elevator that could be extended', () => {
+  var g = lift('tribune', 9, 1, 10); is(g.snap('apartment', 6, 11), 6, 'left of the elevator'); is(g.snap('apartment', 13, 11), 11, 'right of the elevator'); is(g.snap('apartment', 9, 11), 8, 'a click in its path is obeyed');
+});
+test('a two-cell gap is left alone until the floor has an elevator', () => {
+  var g = rich('tribune'); g.build('office', 0, 2); is(g.snap('office', 7, 2), 6); is(g.snap('office', 6, 2), 4, 'one cell is no use to an elevator'); g.buildShaft('local', 13, 1, 5); is(g.snap('office', 7, 2), 4);
+});
+test('dragging left packs units from where the drag began', () => { is(lift('tribune', 9, 1, 12).fill('apartment', 17, 6, 11, 6).map(q => q[1]).join(), '15,12'); is(lift('tribune', 9, 1, 12).fill('apartment', 11, 6, 17, 6).map(q => q[1]).join(), '11,14'); });
+var strips = (g, f) => g.strips(f).map(s => [s.c, s.w, s.by].join(' ')).join(', ');
+test('strips too narrow to use are found beside elevators', () => { is(strips(lift('tribune', 9, 7, 36), 33), '7 2 landing, 11 2 landing'); });
+test('a strip takes after the room next to it', () => {
+  [['apartment', 'homes'], ['hotel', 'hotel']].forEach(q => { var g = lift('tribune', 9, 7, 36); g.build(q[0], 5, 26); is(strips(g, 26), '8 1 ' + q[1]); });
+  var g = lift('tribune', 9, 1, 12); g.build('restaurant', 2, 6); g.build('office', 12, 6); is(strips(g, 6), '8 1 shop, 11 1 office, 16 2 office'); g = lift('tribune', 9, 1, 12); g.build('gym', 2, 6); is(strips(g, 6), '7 2 landing');
+});
+test('open floors and gaps of three or more are not strips', () => { var g = rich('tribune'); is(strips(g, 33), ''); g = lift('tribune', 9, 1, 12); g.build('office', 2, 6); is(strips(g, 6), ''); });
+test('a strip can still be built in, and earns nothing until it is', () => {
+  var g = lift('tribune', 9, 7, 36), pop = g.pop, cells = g.cells, save = g.save(); g.strips(33); is(g.save(), save); is(g.pop, pop); is(g.cells, cells); ok(g.build('hotdog', 7, 33).ok); is(strips(g, 33), '11 2 landing');
+});
 out((n - bad) + '/' + n + ' passed'); if (bad) throw Error(bad + ' failed');

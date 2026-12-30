@@ -71,22 +71,53 @@
       if (cost > this.s.cash) return no('Not enough cash');
       return { ok: true };
     }
-    /* Nudges a click so the unit fits near the pointer. */
+    /* Nudges a click so the unit fits near the pointer, then slides it flush if it would leave a strip too narrow to use. */
     snap(type, c, f) {
       const { w, h } = UNITS[type], start = c - Math.floor((w - 1) / 2);
-      for (let d = 0; d < w; d++) for (const s of d ? [-d, d] : [0]) if (this.free(start + s, f, w, h)) return start + s;
+      for (let d = 0; d < w; d++) for (const s of d ? [-d, d] : [0]) if (this.free(start + s, f, w, h)) return this.slide(start + s, f, w, h);
       return start;
     }
-    /* Plans a block of units between two corners, stopping when cash runs out. */
+    slide(c, f, w, h = 1) {
+      const rows = Array.from({ length: h }, (_, j) => { const y = f + j, lanes = this.lanes(y), lift = lanes.length || this.s.shafts.some(e => e.f0 <= y && e.f1 >= y); return { y, lift, lanes: lanes.filter(k => k + 1 < c || k >= c + w) }; });
+      const clear = (k, r) => this.free(k, r.y, 1) && !r.lanes.some(l => k === l || k === l + 1);
+      let best = c, low = Infinity;
+      for (const s of [c, c - 1, c + 1, c - 2, c + 2]) {
+        if (!rows.every(r => Array.from({ length: w }, (_, i) => s + i).every(k => clear(k, r)))) continue;
+        let waste = 0, flush = false;
+        for (const r of rows) for (const [from, step] of [[s - 1, -1], [s + w, 1]]) { let n = 0; while (n < 3 && clear(from + n * step, r)) n++; if (n === 1 || (n === 2 && r.lift)) waste++; if (!n) flush = true; } // two cells may be meant for an elevator, until the floor has one
+        const score = waste * 10 + Math.abs(s - c) * 2 + (flush ? 0 : 1); if (score < low) { low = score; best = s; }
+      }
+      return best;
+    }
+    /* Shut-in gaps of one or two cells. They stay empty and buildable; the view furnishes them to match the room next door. */
+    strips(f) {
+      const [a, z] = this.T.span(f), out = [], kind = c => { const x = c >= a && c < z && this.byId.get(this.at(c, f)); return !x ? null : x.kind ? 'landing' : { homes: 'homes', office: 'office', hotel: 'hotel', shop: 'shop' }[UNITS[x.type].kind] || 'landing'; };
+      for (let c = a; c < z;) {
+        if (this.at(c, f)) { c++; continue; }
+        let e = c; while (e < z && !this.at(e, f)) e++;
+        const by = [kind(c - 1), kind(e)].filter(Boolean); if (e - c < 3 && by.length) out.push({ c, w: e - c, by: by.find(k => k !== 'landing') || 'landing' });
+        c = e;
+      }
+      return out;
+    }
+    /* Columns where an elevator that stops short of this floor could still be extended to it. */
+    lanes(f) {
+      return this.s.shafts.filter(e => {
+        if ((f >= e.f0 && f <= e.f1) || Math.max(e.f1, f) - Math.min(e.f0, f) + 1 > SHAFTS[e.kind].maxSpan) return false;
+        for (let y = f > e.f1 ? e.f1 + 1 : f, end = f > e.f1 ? f : e.f0 - 1; y <= end; y++) if (!this.free(e.c, y, 2)) return false;
+        return true;
+      }).map(e => e.c);
+    }
+    /* Plans a block of units between two corners, packed from the first corner, stopping when cash runs out. */
     fill(type, c0, f0, c1, f1) {
-      const U = UNITS[type], out = [], left = Math.min(c0, c1), right = Math.max(c0, c1), step = f1 >= f0 ? 1 : -1, taken = new Set(), over = (c, f, fn) => { for (let j = 0; j < (U.h || 1); j++) for (let i = 0; i < U.w; i++) if (fn(this.key(c + i, f + j))) return true; return false; };
+      const U = UNITS[type], out = [], left = Math.min(c0, c1), right = Math.max(c0, c1), step = f1 >= f0 ? 1 : -1, dir = c1 < c0 ? -1 : 1, taken = new Set(), over = (c, f, fn) => { for (let j = 0; j < (U.h || 1); j++) for (let i = 0; i < U.w; i++) if (fn(this.key(c + i, f + j))) return true; return false; };
       let cash = this.s.cash;
-      for (let f = f0; f !== f1 + step; f += step) for (let c = left; c + U.w - 1 <= right;) {
+      for (let f = f0; f !== f1 + step; f += step) for (let c = dir > 0 ? left : right - U.w + 1; c >= left && c + U.w - 1 <= right;) {
         if (type === 'escalator' && out.some(q => q[2] === f)) break; // one flight between any two floors
         if (this.canPlace(type, c, f).ok && !over(c, f, k => taken.has(k))) {
           if (cash < U.cost || (U.limit && out.length >= U.limit)) return out;
-          cash -= U.cost; out.push([type, c, f]); if (U.h > 1) over(c, f, k => { taken.add(k); }); c += U.w;
-        } else c++;
+          cash -= U.cost; out.push([type, c, f]); if (U.h > 1) over(c, f, k => { taken.add(k); }); c += U.w * dir;
+        } else c += dir;
       }
       return out;
     }

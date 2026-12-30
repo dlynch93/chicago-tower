@@ -51,7 +51,7 @@
       const bare = (a, b) => { for (let f = a; f <= b; f++) { A.bareFloor(x, T, f); if (ghost && ghost.tool) { const [c0, z] = T.span(f); x.fillStyle = 'rgba(143,208,238,.2)'; for (let c = c0; c <= z; c++) x.fillRect(c * CW, top(f), 1, FH - 3); } } };
       bare(f0, f1);
       // rooms
-      const lit = { hour, night, t, people: Z >= 0.8 }; this.rooms(x, R, f0, f1, lit);
+      const lit = { hour, night, t, people: Z >= 0.8, building: !!(ghost && ghost.tool) }; this.nooks(x, f0, f1, lit); this.rooms(x, R, f0, f1, lit);
       for (const e of g.s.shafts) if (e.f1 >= f0 - 1 && e.f0 <= f1 + 1) this.shaft(e, x, R, f0, f1, t);
       A.braces(x, T, ghost && ghost.tool ? 0.1 : 0.3); A.crown(x, T, t, night);
       if (this.mood) this.moods(x, f0, f1);
@@ -69,6 +69,12 @@
     look(u) { return u.type === 'cta' ? Object.keys(CT.TOWERS).indexOf(this.T.id) : u.type === 'pool' && u.f < 1 ? 4 : (u.id || 0) % 4; }
     /* Draws a room floor by floor, so a unit can straddle the street. */
     slices(x, art, u, lo = -99, hi = 999) { const n = UNITS[u.type].h || 1; for (let j = 0; j < n; j++) if (u.f + j >= lo && u.f + j <= hi) x.drawImage(art, 0, (n - 1 - j) * FH, art.width, FH, u.c * CW, top(u.f + j), art.width, FH); }
+    /* Gaps too narrow to use are furnished. They fade while you build, since a stand or an elevator can still go there. */
+    nooks(x, lo, hi, { hour, night, building }) {
+      x.globalAlpha = building ? 0.3 : 1;
+      for (let f = lo; f <= hi; f++) for (const s of this.g.strips(f)) { const h = hash(s.c * 31 + f * 7), state = night < 0.45 ? 'day' : f < 1 ? 'day' : this.g.reach(f) && inHours(hour, 6, 22.5 + h) ? 'lit' : 'dark'; x.drawImage(A.nook(s.by, s.w, f < 1 && s.by === 'landing' ? 4 : Math.floor(h * 4), state), s.c * CW, top(f)); }
+      x.globalAlpha = 1;
+    }
     rooms(x, R, lo, hi, { hour, night, t, people }) {
       for (const u of this.g.s.units) {
         const U = UNITS[u.type], n = U.h || 1; if (u.f + n - 1 < lo || u.f > hi) continue; const k = U.kind, w = U.w * CW, px = u.c * CW, h = hash(u.id);
@@ -89,7 +95,7 @@
       x.save(); x.beginPath(); x.rect(l, GAP, r - l, 2000); x.clip(); A.foundation(x, T);
       if (ped) { const c = A.pedTunnel(); for (let q = wl; q > l; q -= 64) x.drawImage(c, q - 64, GAP); if (lit.people) for (let i = 0; i < 9; i++) { const s = hash(i + 700), dir = i % 2 ? 1 : -1, q = ((s * 640 + dir * (this.still ? 0 : t) * (10 + s * 9)) % 640 + 640) % 640; A.person(x, wl - 8 - q, GAP + 21, s, !this.still && Math.floor(t * 5 + i) % 2); } }
       const rail = sub && top(sub.f) + FH; if (sub) { const c = A.subTunnel(); for (let q = wl; q > l; q -= 64) x.drawImage(c, q - 64, rail - 40); for (let q = wr; q < r; q += 64) x.drawImage(c, q, rail - 40); }
-      bare(lo, 0); this.rooms(x, R, lo, 0, lit); for (const e of g.s.shafts) if (e.f0 < 1) this.shaft(e, x, R, lo, 0, t);
+      bare(lo, 0); this.nooks(x, lo, 0, lit); this.rooms(x, R, lo, 0, lit); for (const e of g.s.shafts) if (e.f0 < 1) this.shaft(e, x, R, lo, 0, t);
       if (sub && this.g.open(sub) && !this.still) { // a train pulls in, waits and leaves
         const k = t % 16, len = 3 * 92 + 2, mid = sub.c * CW + 96 - len / 2, far = 900, q = k < 4 ? mid - far * Math.pow(1 - k / 4, 2) : k < 9 ? mid : k < 13 ? mid + far * 1.4 * Math.pow((k - 9) / 4, 2) : null;
         if (q !== null) { x.save(); x.beginPath(); x.rect(l, rail - 38, wl - l, 36); x.rect(wr, rail - 38, r - wr, 36); x.rect(sub.c * CW + 1, rail - 38, 190, 36); x.clip(); for (let i = 0; i < 3; i++) x.drawImage(A.train(true), Math.round(q + i * 92), rail - 35); x.restore(); }
