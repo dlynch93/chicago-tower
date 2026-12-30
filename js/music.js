@@ -89,6 +89,7 @@
     /* Must first be called from a click or key press; browsers block sound before that. */
     start() {
       if (!this.music && !this.city) return this.stop(); const Ctx = root.AudioContext || root.webkitAudioContext; if (!Ctx) return;
+      const phone = root.navigator && root.navigator.audioSession; if (phone) phone.type = 'playback'; // iPhones mute page sound in silent mode unless it counts as media
       try { if (!this.ctx) { this.build(new Ctx()); this.at = 0.15; this.nextTrain = 14; this.nextHorn = 8; } const c = this.ctx; c.resume(); clearInterval(this.timer); this.timer = setInterval(() => { if (c.state !== 'running') return; if (this.at < c.currentTime) this.at = c.currentTime + 0.05; this.fill(c.currentTime + 0.6); }, 120); } catch (e) { this.ctx = null; /* no sound on this device */ }
     }
     stop() { clearInterval(this.timer); if (this.ctx) this.ctx.suspend(); }

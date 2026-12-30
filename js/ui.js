@@ -21,7 +21,7 @@
   const audible = () => { muted = false; if (!tunes.volume) tunes.volume = 0.6; }, mute = () => { if (muted || !tunes.volume) audible(); else muted = true; sound(); };
   $('hSound').onclick = () => { if (tuneOn()) muted = true; else { audible(); tunes.music = true; } sound(); };
   // browsers hold sound back until the first click, tap or key, so the home screen starts its music then
-  const wake = e => { if (muted || playing()) return; if (e.target.closest && e.target.closest('#hSound')) return; sound(); }; addEventListener('click', wake); addEventListener('keydown', wake);
+  const wake = e => { if (muted || playing()) return; if (e.target.closest && e.target.closest('#hSound')) return; sound(); }; addEventListener('click', wake); addEventListener('touchend', wake); /* iPhones may send no click for a tap on the picture */ addEventListener('keydown', wake);
 
   /* ---------- sharing ---------- */
   const LINK = document.querySelector('link[rel=canonical]').href;

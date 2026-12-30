@@ -1,6 +1,6 @@
 /* Run from the project folder: jsc tests/sim.test.js   (or: node tests/sim.test.js) */
-if (typeof require !== 'undefined') { require('../js/data.js'); require('../js/sim.js'); }
-else { load('js/data.js'); load('js/sim.js'); }
+if (typeof require !== 'undefined') { require('../js/data.js'); require('../js/sim.js'); require('../js/music.js'); }
+else { load('js/data.js'); load('js/sim.js'); load('js/music.js'); }
 var out = typeof print !== 'undefined' ? print : console.log, bad = 0, n = 0;
 function test(name, fn) { n++; try { fn(); out('ok   ' + name); } catch (e) { bad++; out('FAIL ' + name + '\n     ' + e.message); } }
 function is(a, b, m) { if (a !== b) throw Error((m || '') + ' expected ' + b + ', got ' + a); }
@@ -134,5 +134,13 @@ test('the hot dog boosts shops for a month and only rattles rooms', () => {
 });
 test('saves from before the update still load and play', () => {
   var g = fresh('tribune', { events: true }); g.build('office', 0, 1); months(g, 3); var s = JSON.parse(g.save()); delete s.eggs; var h = G.load(JSON.stringify(s)); ok(h); ok(h.s.eggs.heli > 0); months(h, 30); is(h.s.month, g.s.month + 30); s.eggs = { heli: 'x' }; ok(G.load(JSON.stringify(s)));
+});
+test('sound asks for media playback first, so an iPhone on silent still plays it', () => {
+  var R = globalThis, was = {}, seen = [], put = (k, v) => { was[k] = Object.getOwnPropertyDescriptor(R, k); Object.defineProperty(R, k, { value: v, configurable: true, writable: true }); };
+  put('AudioContext', class { constructor() { this.state = 'suspended'; seen.push('made ' + (R.navigator.audioSession || {}).type); } resume() { seen.push('resumed'); } }); put('setInterval', () => 1); put('clearInterval', () => 0);
+  try {
+    var play = nav => { put('navigator', nav); var m = new CT.Music(); m.build = function (c) { this.ctx = c; }; m.start(); return m; };
+    play({ audioSession: { type: 'auto' } }); is(seen.join(), 'made playback,resumed'); seen.length = 0; play({}); is(seen.join(), 'made undefined,resumed', 'other browsers');
+  } finally { for (var k in was) was[k] ? Object.defineProperty(R, k, was[k]) : delete R[k]; }
 });
 out((n - bad) + '/' + n + ' passed'); if (bad) throw Error(bad + ' failed');
