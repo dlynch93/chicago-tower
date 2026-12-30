@@ -2,6 +2,7 @@
 (function (root) {
   'use strict';
   const CT = root.CT, hz = m => 440 * Math.pow(2, (m - 69) / 12);
+  const LEVEL = 3; // music against the city noise; the instruments below are written quietly
   const BPM = 74, STEP = 60 / BPM / 4; // sixteenth notes
   // [bass, chord], one per bar
   const A = [[41, [57, 60, 64, 67]], [40, [55, 59, 62, 66]], [38, [57, 60, 64, 65]], [36, [58, 62, 63, 67]], [34, [57, 60, 62, 65]], [33, [55, 60, 64, 67]], [43, [58, 62, 65, 69]], [36, [58, 62, 64, 69]]];
@@ -19,8 +20,8 @@
     /* Wires up the mixer. Takes any audio context, so a test can render it offline. */
     build(ctx) {
       this.ctx = ctx; const gain = (v, to) => { const g = ctx.createGain(); g.gain.value = v; if (to) g.connect(to); return g; }, filt = (type, f, to) => { const q = ctx.createBiquadFilter(); q.type = type; q.frequency.value = f; if (to) q.connect(to); return q; };
-      const lim = ctx.createDynamicsCompressor(); lim.threshold.value = -12; lim.ratio.value = 5; lim.connect(ctx.destination); this.master = gain(this.volume, lim);
-      this.musicBus = gain(this.music ? 1 : 0, this.master); this.cityBus = gain(this.city ? 1 : 0, this.master);
+      const lim = ctx.createDynamicsCompressor(); lim.threshold.value = -12; lim.ratio.value = 5; lim.connect(gain(0.8, ctx.destination)); /* headroom, so full volume never clips */ this.master = gain(this.volume, lim);
+      this.musicBus = gain(this.music ? LEVEL : 0, this.master); this.cityBus = gain(this.city ? 1 : 0, this.master);
       this.tone = filt('lowpass', 3000, this.musicBus); const thin = this.thin = filt('highpass', 55, this.tone);
       const n = Math.floor(ctx.sampleRate * 3.4), ir = ctx.createBuffer(2, n, ctx.sampleRate); for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 2.6); }
       const hall = ctx.createConvolver(); hall.buffer = ir; hall.connect(gain(0.5, thin)); this.hall = hall; this.desk(); // an empty atrium
@@ -91,7 +92,7 @@
       try { if (!this.ctx) { this.build(new Ctx()); this.at = 0.15; this.nextTrain = 14; this.nextHorn = 8; } const c = this.ctx; c.resume(); clearInterval(this.timer); this.timer = setInterval(() => { if (c.state !== 'running') return; if (this.at < c.currentTime) this.at = c.currentTime + 0.05; this.fill(c.currentTime + 0.6); }, 120); } catch (e) { this.ctx = null; /* no sound on this device */ }
     }
     stop() { clearInterval(this.timer); if (this.ctx) this.ctx.suspend(); }
-    apply() { if (!this.ctx) return; const t = this.ctx.currentTime, to = (g, v) => g.gain.setTargetAtTime(v, t, 0.08); to(this.master, this.volume); to(this.musicBus, this.music ? 1 : 0); to(this.cityBus, this.city ? 1 : 0); }
+    apply() { if (!this.ctx) return; const t = this.ctx.currentTime, to = (g, v) => g.gain.setTargetAtTime(v, t, 0.08); to(this.master, this.volume); to(this.musicBus, this.music ? LEVEL : 0); to(this.cityBus, this.city ? 1 : 0); }
     setMood(night, trouble) { this.night = night; this.trouble = trouble; if (this.tone) this.tone.frequency.setTargetAtTime(this.song === 'home' ? 4200 : trouble ? 1300 : night ? 2200 : 3000, this.ctx.currentTime, 1.5); }
   }
   CT.Music = Music;

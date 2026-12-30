@@ -16,10 +16,10 @@
   /* ---------- sound ---------- */
   const tunes = new CT.Music(), SOUND = 'chicago-tower-sound'; let muted = false;
   try { const p = JSON.parse(localStorage.getItem(SOUND)); if (p) { tunes.music = p.music !== false; tunes.city = p.city !== false; tunes.volume = Math.max(0, Math.min(1, Number.isFinite(p.volume) ? p.volume : 0.6)); muted = !!p.muted; } } catch (e) { /* use the defaults */ }
-  function sound() { try { localStorage.setItem(SOUND, JSON.stringify({ music: tunes.music, city: tunes.city, volume: tunes.volume, muted })); } catch (e) { /* storage is off */ } $('sound').setAttribute('aria-pressed', !muted); tunes.setSong(g ? 'game' : 'home'); tunes.apply(); if (muted || document.hidden) tunes.stop(); else tunes.start(); if (!g) tunes.setMood(false, false); lamp(); if (tunes.ctx) tunes.ctx.onstatechange = lamp; }
-  const playing = () => !muted && !!tunes.ctx && tunes.ctx.state === 'running', lamp = () => $('hSound').setAttribute('aria-pressed', playing());
-  const mute = () => { muted = !muted; sound(); };
-  $('hSound').onclick = () => { if (playing()) muted = true; else muted = false; sound(); };
+  function sound() { try { localStorage.setItem(SOUND, JSON.stringify({ music: tunes.music, city: tunes.city, volume: tunes.volume, muted })); } catch (e) { /* storage is off */ } $('sound').setAttribute('aria-pressed', !muted && tunes.volume > 0); tunes.setSong(g ? 'game' : 'home'); tunes.apply(); if (muted || document.hidden) tunes.stop(); else tunes.start(); if (!g) tunes.setMood(false, false); lamp(); if (tunes.ctx) tunes.ctx.onstatechange = lamp; }
+  const playing = () => !muted && !!tunes.ctx && tunes.ctx.state === 'running', tuneOn = () => playing() && tunes.music && tunes.volume > 0, lamp = () => $('hSound').setAttribute('aria-pressed', tuneOn());
+  const audible = () => { muted = false; if (!tunes.volume) tunes.volume = 0.6; }, mute = () => { if (muted || !tunes.volume) audible(); else muted = true; sound(); };
+  $('hSound').onclick = () => { if (tuneOn()) muted = true; else { audible(); tunes.music = true; } sound(); };
   // browsers hold sound back until the first click, tap or key, so the home screen starts its music then
   const wake = e => { if (muted || playing()) return; if (e.target.closest && e.target.closest('#hSound')) return; sound(); }; addEventListener('click', wake); addEventListener('keydown', wake);
 
