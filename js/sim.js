@@ -3,8 +3,8 @@
   'use strict';
   const CT = root.CT, { TOWERS, UNITS, SHAFTS, RULES: R, EVENTS, EGGS, floorName } = CT;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-  const SEASON = { hotel: [0.5, 0.5, 0.7, 0.85, 1, 1.15, 1.2, 1.2, 1, 0.95, 0.7, 0.75], deck: [0.45, 0.5, 0.75, 0.9, 1, 1.2, 1.3, 1.3, 1, 0.9, 0.6, 0.7] };
-  const TENANT = { homes: 1, office: 1 };
+  const SEASON = { hotel: [0.5, 0.5, 0.7, 0.85, 1, 1.15, 1.2, 1.2, 1, 0.95, 0.7, 0.75], deck: [0.45, 0.5, 0.75, 0.9, 1, 1.2, 1.3, 1.3, 1, 0.9, 0.6, 0.7], ballroom: [0.6, 0.7, 0.8, 0.9, 1.1, 1.3, 1.1, 1.1, 1.2, 1.1, 0.9, 1.2] }; // weddings in June, parties in December
+  const TENANT = { homes: 1, office: 1 }, NEVER = 1e9; // NEVER: a week no game reaches, and one a save can hold
   // Foot traffic: people on the sidewalk, and the share that walks on between floor f and f + 1 by stairs or by escalator.
   const SIDEWALK = 60, BY_STAIRS = { '-1': 0.5, 0: 0.5, 1: 2 / 3, 2: 0.55 }, BY_ESCALATOR = 0.85;
   const tall = u => UNITS[u.type].h || 1;
@@ -28,6 +28,7 @@
       }
       this.T = TOWERS[this.s.tower]; this.lo = 1 - this.T.below; // lowest level
       if (!this.s.eggs) this.hideEggs();
+      const E = this.s.eggs; if (E.dogs === undefined) { E.dogs = EGGS.dogStars.filter(n => this.s.stars >= n).length; E.dog = E.dogs < EGGS.dogStars.length ? NEVER : this.later(EGGS.lateDog); }
       this.cells = 0; // floors above the street only, so digging down never raises the star goals
       for (let f = 1; f <= this.T.floors; f++) { const [a, z] = this.T.span(f); this.cells += z - a; }
       this.regrid();
@@ -243,10 +244,10 @@
     refresh() {
       const S = this.s, F = this.T.floors, winter = S.month % 12 >= 10 || S.month % 12 < 3;
       this.people = {}; this.pop = 0; for (let f = this.lo; f <= F + 1; f++) this.people[f] = 0;
-      const cells = { homes: 0, office: 0, hotel: 0 };
+      const cells = { homes: 0, office: 0, hotel: 0 }; this.who = { homes: {}, office: {}, hotel: {} }; // who is on each floor
       for (const u of S.units) {
         const U = UNITS[u.type], n = u.occ ? U.pop * (U.kind === 'hotel' ? 0.8 : 1) : 0;
-        this.people[u.f] += n; this.pop += n;
+        this.people[u.f] += n + (u.occ && U.crowd || 0); this.pop += n; if (this.who[U.kind]) this.who[U.kind][u.f] = (this.who[U.kind][u.f] || 0) + n;
         if (u.occ && cells[U.kind] !== undefined) cells[U.kind] += U.w;
       }
       this.pop = Math.round(this.pop); S.totals.peakPop = Math.max(S.totals.peakPop, this.pop);
@@ -254,8 +255,10 @@
       const near = (test, range) => { const a = {}; for (const u of S.units) if (test(u) && this.open(u)) for (let f = Math.max(this.lo, u.f - range); f <= Math.min(F, u.f + range); f++) a[f] = 1; return a; };
       this.near = {
         pool: near(u => u.type === 'pool', UNITS.pool.range), gym: near(u => u.type === 'gym', UNITS.gym.range), crew: near(u => u.type === 'maintenance', UNITS.maintenance.range),
-        food: near(u => u.type === 'restaurant' || u.type === 'hotdog' || u.type === 'mall', 10), shop: near(u => u.type === 'shop' || u.type === 'mall', 10),
+        food: near(u => UNITS[u.type].food, R.foodReach), shop: near(u => u.type === 'shop' || u.type === 'mall' || u.type === 'boutique', 10),
       };
+      // How many of each service reach a floor. They share its people between them.
+      this.cover = {}; for (const u of S.units) { const U = UNITS[u.type]; if (!U.serves || !this.open(u)) continue; const m = this.cover[u.type] = this.cover[u.type] || {}; for (let f = Math.max(this.lo, u.f - U.range); f <= Math.min(F, u.f + U.range); f++) m[f] = (m[f] || 0) + 1; }
       // Crowds start on the sidewalk, in the pedway and on the platform, and thin out floor by floor.
       this.cta = S.units.find(u => u.type === 'cta' && this.open(u)); this.pedway = S.units.find(u => u.type === 'pedway' && this.open(u));
       this.flow = {}; for (let f = this.lo; f <= F; f++) this.flow[f] = 0;
@@ -290,25 +293,61 @@
       if (this.near.gym[f]) add('Gym nearby', k === 'office' ? 4 : 6);
       if (k === 'homes' && this.near.shop[f]) add('Shop nearby', 5);
       if (k !== 'homes' && this.near.food[f]) add('Food nearby', 7);
+      for (const [what, star] of R.wants[k]) { const has = this.has(what, f), name = R.wantNames[what]; if (!has && this.s.stars >= star) add(`No ${name.toLowerCase()} nearby`, -R.missed); else if (has && what !== 'food') add(`${name} nearby`, R.met); }
+      if (k === 'office' && this.cover.club) add('Private club', UNITS.club.cheer);
       if (this.cta) add('Train downstairs', k === 'office' ? 8 : 5);
       if (this.pedway) add('Pedway', k === 'homes' ? 2 : 4);
       add('View', 6 * f / this.T.floors);
       return { target: clamp(base + why.reduce((a, x) => a + x[1], 0), 0, 100), why, base };
     }
     traffic(u) {
-      const passing = Math.max(this.flow[u.f], tall(u) > 1 ? this.flow[u.f + 1] : 0); let t = passing * (0.8 + 0.12 * this.s.stars), same = 0, other = 0, draw = 0;
+      const passing = Math.max(this.flow[u.f], tall(u) > 1 ? this.flow[u.f + 1] : 0); let t = passing * (0.8 + 0.12 * this.s.stars), draw = 0;
       for (let d = -12; d <= 12; d++) t += (this.people[u.f + d] || 0) * (1 - Math.abs(d) / 13) * 0.42;
       if (this.lobbies.has(u.f)) t += 25 + (this.hubLoad.get(u.f) || 0) * 0.12;
-      for (const x of this.s.units) if (x !== u && UNITS[x.type].kind === 'shop' && Math.abs(x.f - u.f) <= 5) { if (x.type === u.type) same++; else if (x.type !== 'mall') other++; else if (Math.abs(x.f - u.f) <= 3 && x.occ) draw = UNITS.mall.draw; }
-      return (t + draw) / (1 + 0.3 * same + 0.1 * other);
+      for (const x of this.s.units) if (x !== u && x.type === 'mall' && u.type !== 'mall' && x.occ && Math.abs(x.f - u.f) <= 3) draw = UNITS.mall.draw;
+      return (t + draw) / this.rivals(u);
+    }
+    /* Shops within five floors split the passers-by. A boutique gains from different neighbors instead, and loses more to its own kind. */
+    rivals(u) {
+      let same = 0, other = 0; const kinds = new Set();
+      for (const x of this.s.units) { const X = UNITS[x.type]; if (x === u || X.kind !== 'shop' || Math.abs(x.f - u.f) > 5) continue; if (x.type === u.type) same++; else { kinds.add(x.type); if (x.type !== 'mall' && !X.serves && !X.view) other++; } }
+      return UNITS[u.type].company ? (1 + 0.6 * same) / (1 + 0.15 * Math.min(4, kinds.size)) : 1 + 0.3 * same + 0.1 * other;
+    }
+    /* A service that tenants look for is within reach of this floor. */
+    has(what, f) { return !!(what === 'food' ? this.near.food[f] : this.cover[what] && this.cover[what][f]); }
+    /* What tenants are missing, worst first. */
+    missing() {
+      const n = {}; for (const u of this.s.units) if (this.open(u)) for (const [what, star] of R.wants[UNITS[u.type].kind] || []) if (this.s.stars >= star && !this.has(what, u.f)) n[what] = (n[what] || 0) + 1;
+      return Object.keys(n).map(what => ({ what, name: R.wantNames[what], units: n[what] })).sort((a, b) => b.units - a.units);
+    }
+    /* The ones worth bringing up: enough tenants share the complaint. */
+    wanted() { const all = this.s.units.filter(u => R.wants[UNITS[u.type].kind] && this.open(u)).length; return this.missing().filter(m => m.units >= R.noticeUnits && m.units >= all * R.notice); }
+    /* The floors a unit of this type would help: 1 where tenants miss it now, 0.5 where they will at the next star. */
+    lacking(type) {
+      const what = R.wantNames[type] ? type : UNITS[type] && UNITS[type].food ? 'food' : '', m = {}; if (!what) return m;
+      for (const u of this.s.units) for (const [w, star] of R.wants[UNITS[u.type].kind] || []) if (w === what && star <= this.s.stars + 1 && this.open(u) && !this.has(what, u.f)) m[u.f] = Math.max(m[u.f] || 0, star <= this.s.stars ? 1 : 0.5);
+      return m;
+    }
+    /* What tenants will start to expect at the next star, and how many units would miss it as things stand. */
+    coming() {
+      const next = this.s.stars + 1, n = {}; for (const u of this.s.units) for (const [what, star] of R.wants[UNITS[u.type].kind] || []) if (star === next && this.open(u)) n[what] = (n[what] || 0) + (this.has(what, u.f) ? 0 : 1);
+      const old = new Set(Object.values(R.wants).flat().filter(w => w[1] < next).map(w => w[0])); return Object.keys(R.wantNames).filter(what => what in n && !old.has(what)).map(what => ({ what, name: R.wantNames[what], units: n[what] }));
+    }
+    /* The people a service can count on: those it serves on the floors it reaches, shared with others like it. */
+    customers(u) { const U = UNITS[u.type], m = this.cover[u.type] || {}; let n = 0; for (const k of U.serves) for (const f in this.who[k]) if (Math.abs(f - u.f) <= U.range) n += this.who[k][f] / (m[f] || 1); return n; }
+    /* How well a shop is doing, from 0 to 1. */
+    trade(u) {
+      const U = UNITS[u.type]; let t = Math.min(1, U.view ? u.f / this.T.floors : (U.serves ? this.customers(u) : this.traffic(u)) / U.need);
+      if (U.base) t = U.base + (1 - U.base) * t; if (U.quiet) t *= 1 - Math.min(0.7, 0.15 * this.noiseAt(u)); if (U.view) t *= 1 - clamp((this.waitAt(u.f) - 35) / 70, 0, 0.6);
+      return t;
     }
     /* What a fully happy unit of this type brings in each month on this floor. */
     income(type, f) { const U = UNITS[type]; if (U.take) return U.take; if (!U.rent) return 0; return Math.round(U.rent * (type === 'condo' ? 1 : 1 + 0.5 * f / this.T.floors)); }
     salePrice(u) { return Math.round(UNITS.condo.sale * (1 + 0.4 * u.f / this.T.floors)); }
     earns(u) {
       const U = UNITS[u.type]; if (!u.occ) return 0; const m = this.s.month % 12;
-      if (U.kind === 'shop') return Math.round(U.take * Math.min(1, this.traffic(u) / U.need) * this.effect('shop'));
-      if (U.kind === 'hotel') return Math.round(U.take * clamp(this.hotelFill * SEASON.hotel[m] * u.sat / 72 * this.effect('hotel'), 0, 1.4));
+      if (U.kind === 'shop') return Math.round(U.take * this.trade(u) * (U.cellar && u.f < 1 ? U.cellar : 1) * (SEASON[u.type] ? SEASON[u.type][m] : 1) * (U.serves ? 1 : this.effect('shop'))); // people inside the tower come whatever the weather
+      if (U.kind === 'hotel') return Math.round(U.take * clamp(this.hotelFill * SEASON.hotel[m] * u.sat / 72 * this.effect('hotel') * (this.cover.ballroom && this.cover.ballroom[u.f] ? UNITS.ballroom.fills : 1), 0, 1.4));
       if (U.kind === 'deck') return Math.round(U.take * SEASON.deck[m] * this.effect('deck'));
       return this.income(u.type, u.f);
     }
@@ -332,15 +371,20 @@
       if (!S.over) this.surprise();
     }
     /* Easter eggs keep their own dice, so they never change the rest of the game's luck. */
-    hideEggs() { const e = this.s.eggs = { rng: (this.s.rng ^ 0x9E3779B9) >>> 0 }; e.heli = this.later(EGGS.heli); e.dog = this.later(EGGS.firstDog); }
+    hideEggs() { const e = this.s.eggs = { rng: (this.s.rng ^ 0x9E3779B9) >>> 0, dog: NEVER, dogs: 0 }; e.heli = this.later(EGGS.heli); }
     later([a, b]) { const S = this.s; return S.month * R.weeks + S.week + Math.round((a + this.roll(S.eggs) * (b - a)) * R.weeks); } // counted in weeks
     surprise() {
       const S = this.s, E = S.eggs, now = S.month * R.weeks + S.week; if (!S.events) return;
-      if (now >= E.dog) {
-        E.dog = this.later(EGGS.dog); E.heli = Math.max(E.heli, now + 2 * R.weeks); const e = EVENTS.find(x => x.id === 'bigdog');
+      if (E.dog === NEVER && E.dogs < EGGS.dogStars.length && S.stars >= EGGS.dogStars[E.dogs]) E.dog = Math.max(this.later(EGGS.dog[E.dogs]), (E.last || -NEVER) + EGGS.dogGap * R.weeks);
+      const kind = ['dog', 'heli'].find(k => now >= E[k]); if (!kind) return;
+      const e = kind === 'dog' && EVENTS.find(x => x.id === 'bigdog');
+      if (kind === 'dog') {
+        E.dogs++; E.last = now; E.dog = E.dogs < EGGS.dogStars.length ? NEVER : this.later(EGGS.lateDog);
         for (let i = 0; i < 6 && S.units.length; i++) { const u = S.units[Math.floor(this.roll(E) * S.units.length)]; u.cond = Math.max(0, u.cond - 12); }
-        S.effects.push({ id: e.id, left: e.len }); this.refresh(); this.news.push({ tone: 'info', egg: 'dog', title: e.title, text: e.text, month: S.month });
-      } else if (now >= E.heli) { E.heli = this.later(EGGS.heli); this.news.push({ tone: 'info', egg: 'heli', month: S.month }); }
+      } else E[kind] = this.later(EGGS[kind]);
+      const k = kind === 'dog' ? 'heli' : 'dog'; E[k] = Math.max(E[k], now + 2 * R.weeks); // one at a time
+      if (e) { S.effects.push({ id: e.id, left: e.len }); this.refresh(); }
+      this.news.push({ tone: 'info', egg: kind, month: S.month, ...(e && { title: e.title, text: e.text }) });
     }
     forecast() { // the same sums as closeMonth, without changing anything
       const S = this.s, I = { homes: 0, office: 0, shop: 0, hotel: 0, deck: 0 }, O = { upkeep: 0, elevators: 0, overhead: Math.round(this.T.overhead * (1 + R.starOverhead * (S.stars - 1))), tax: 0, loan: 0, fees: 0 };
@@ -388,9 +432,10 @@
     }
     rate(L) {
       const S = this.s, g = this.goal();
+      if (g && S.told !== S.stars && this.pop >= g.pop * R.warnAt) { const c = this.coming().filter(x => x.units); if (c.length) { S.told = S.stars; this.say('info', `At ${S.stars + 1} stars, tenants will also look for ${c.map(x => (x.what === 'food' ? 'food' : 'a ' + x.name.toLowerCase())).join(' and ')} nearby. Leave some room.`, 'Plan ahead'); } }
       if (g && this.pop >= g.pop && this.avgMood >= g.mood && L.operating > 0) {
-        S.stars++; const un = Object.values(UNITS).filter(u => u.star === S.stars).map(u => u.name.toLowerCase());
-        this.say('star', (un.length ? 'Now available: ' + un.join(', ') + '. ' : '') + 'More tenants want to move in.', `${S.stars}-star tower`);
+        S.stars++; const un = Object.values(UNITS).filter(u => u.star === S.stars).map(u => u.name.toLowerCase()), now = [...new Set(Object.values(R.wants).flat().filter(w => w[1] === S.stars).map(w => R.wantNames[w[0]].toLowerCase()))];
+        this.say('star', (un.length ? 'Now available: ' + un.join(', ') + '. ' : '') + 'More tenants want to move in.' + (now.length ? ` They expect more too: look for ${now.join(' and ')} nearby.` : ''), `${S.stars}-star tower`);
         if (S.bankrupt && S.stars >= 3) { S.bankrupt = false; S.rate = R.rate; S.pay = annuity(S.loan, S.rate, R.loanMonths); this.say('good', 'Your credit is restored. The bank cut your loan rate to 6%.', 'Out of bankruptcy'); }
       }
       if (!S.landmark && S.stars === 5 && S.loan <= 0) { S.landmark = true; this.say('landmark', `${this.T.name} is an official Chicago Landmark.`, 'Chicago Landmark'); }
@@ -421,6 +466,7 @@
         const s = JSON.parse(text), num = ['month', 'week', 'cash', 'loan', 'rate', 'pay', 'stars', 'nextId', 'rng'];
         if (!s || s.v !== 1 || !TOWERS[s.tower] || !num.every(k => Number.isFinite(s[k]))) return null;
         if (!s.units.every(u => UNITS[u.type] && Number.isFinite(u.c + u.f + u.sat + u.cond)) || !s.shafts.every(e => SHAFTS[e.kind] && Number.isFinite(e.c + e.f0 + e.f1 + e.cars))) return null;
+        if (Array.isArray(s.effects)) s.effects = s.effects.filter(x => x.id !== 'dash'); // from a trial version, since taken out
         if (!s.distress || !s.cur || !s.totals || !Array.isArray(s.effects) || !s.effects.every(x => EVENTS.some(e => e.id === x.id)) || !Array.isArray(s.history)) return null;
         if (s.eggs && !['rng', 'heli', 'dog'].every(k => Number.isFinite(s.eggs[k]))) delete s.eggs; // saves from before the eggs get a fresh set
         return new Game(s.tower, { state: s });

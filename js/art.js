@@ -99,6 +99,58 @@
       p(66, 17, 44, 3, '#6e4b33'); p(66, 2, 3, 15, '#8d1f2d'); p(107, 2, 3, 15, '#8d1f2d'); p(66, 1, 44, 2, '#8d1f2d'); p(88, 10, 7, 7, '#c8322b'); p(89, 11, 5, 5, '#f3ead9'); p(97, 9, 5, 1, '#e8c33c'); p(74, 6, 1, 11, '#999'); p(73, 5, 3, 2, '#333');
       p(78, 0, 4, 1, '#ffe98a'); for (let i = 0; i < 2; i++) { p(40 + i * 13, 15, 8, 1, '#a8693f'); p(43 + i * 13, 16, 2, 4, '#333'); p(43 + i * 13, 13, 2, 2, '#ffb84d'); }
     },
+    cleaner(p, w, v) { // a rail of finished clothes over the counter, and the press
+      const a = ['#2f8f9a', '#4f6fb5', '#7a5cc0', '#2f7f66'][v]; p(0, 0, w, 23, '#e6f1f0'); p(0, 20, w, 3, '#7f98a0'); p(0, 0, w, 3, a); p(3, 4, w - 6, 1, '#6d7885');
+      for (let i = 0; i < 6; i++) { const x = 5 + i * 4; p(x + 1, 5, 1, 1, '#6d7885'); p(x, 6, 3, 7, SHIRT[(i * 3 + v) % 8]); if (i % 2) p(x, 6, 3, 8, '#dcebf5'); }
+      p(3, 15, 20, 5, a); p(3, 15, 20, 1, '#fff'); p(6, 13, 4, 2, '#fff'); p(30, 14, 13, 2, '#c9d3dc'); p(31, 16, 11, 4, '#8f9ab4'); p(31, 10, 12, 3, '#aeb8c2'); p(41, 7, 2, 6, '#6d7885'); p(33, 7, 2, 2, '#fff'); p(36, 5, 2, 2, '#fff');
+    },
+    grocer(p, w, v) { // crates of fruit under a striped awning
+      const a = ['#3f8f4f', '#c8322b', '#d9823a', '#3f8f4f'][v]; p(0, 0, w, 23, '#f2e4c4'); p(0, 20, w, 3, '#8a6a4b'); for (let i = 0; i < w; i += 8) { p(i, 0, 4, 5, a); p(i + 4, 0, 4, 5, '#fff'); }
+      for (let r = 0; r < 2; r++) { p(3, 9 + r * 4, 26, 1, '#8a6a4b'); for (let i = 0; i < 8; i++) p(4 + i * 3, 7 + r * 4, 2, 2, ['#d9a441', '#c8322b', '#4d6f9a', '#f7f4ec'][(i + r + v) % 4]); }
+      const fruit = ['#e0432f', '#f2a52e', '#6fae3a', '#f2d64b']; for (let c = 0; c < 4; c++) { p(3 + c * 11, 16, 10, 4, '#a5703a'); for (let i = 0; i < 4; i++) p(4 + c * 11 + i * 2, 14 + i % 2, 2, 2, fruit[(c + v) % 4]); }
+      p(52, 11, 24, 9, '#5b7f52'); p(52, 11, 24, 1, '#cfe0b8'); p(55, 7, 8, 4, '#2a303b'); p(56, 8, 5, 2, '#6ff0b4'); p(67, 8, 5, 3, '#c9955c'); p(68, 6, 3, 2, '#6fae3a'); p(34, 6, 15, 7, '#1f4d33'); letters(p, 'EGG', 36, 7, '#fff');
+    },
+    boutique(p, w, v) { // one good window: two mannequins, a mirror and a chandelier
+      const a = ['#1f1f2a', '#5a2140', '#1f4a4a', '#4a3a1f'][v], b = ['#e0568f', '#f2c14b', '#d8344a', '#58a9d8'][v]; p(0, 0, w, 23, '#f7e6ea'); p(0, 20, w, 3, '#cbb7a5'); p(0, 0, w, 3, a); p(4, 1, 22, 1, '#f5cf6e');
+      for (const x of [8, 20]) { const q = x === 8 ? b : a; p(x + 2, 5, 2, 2, '#e9d3bf'); p(x + 1, 7, 4, 4, q); p(x, 11, 6, 6, q); p(x + 2, 17, 2, 3, '#a58f7a'); }
+      p(31, 4, 8, 14, '#c9a56a'); p(32, 5, 6, 12, '#cfe6ee'); p(33, 6, 2, 6, '#fff'); p(44, 3, 1, 3, '#c9a56a'); p(41, 6, 7, 1, '#f5cf6e'); for (let i = 0; i < 3; i++) p(42 + i * 2, 7, 1, 2, '#fff'); p(46, 14, 15, 6, a); p(46, 14, 15, 1, '#f5cf6e'); p(49, 11, 4, 3, b); p(56, 12, 4, 2, '#fff');
+    },
+    brewery(p, w) { // copper tanks upstairs, the taproom below
+      p(0, 0, w, 49, '#a8513a'); for (let y = 2; y < 48; y += 4) for (let i = (y % 8 ? 0 : 5); i < w; i += 10) p(i, y, 8, 2, '#b8604a'); p(0, 49, w, 3, '#4a3028'); p(0, 23, w, 3, '#5a5f70');
+      for (let i = 0; i < 4; i++) { const x = 6 + i * 21; p(x + 5, 2, 4, 3, '#8a8f97'); p(x, 5, 14, 14, i % 2 ? '#d98a4a' : '#c3cbd6'); p(x + 1, 4, 12, 1, i % 2 ? '#f2b878' : '#eef2f7'); p(x + 5, 10, 4, 4, '#2a303b'); p(x + 6, 11, 2, 2, '#ffd34d'); p(x + 1, 19, 2, 4, '#4a5068'); p(x + 11, 19, 2, 4, '#4a5068'); if (i < 3) p(x + 14, 8, 7, 1, '#e8b13c'); }
+      p(94, 3, 28, 17, '#3a2418'); letters(p, 'ON TAP', 97, 5, '#ffd34d'); p(98, 13, 9, 1, '#f3ead9'); p(98, 16, 14, 1, '#f3ead9'); p(113, 11, 5, 6, '#ffb84d'); p(113, 10, 5, 2, '#fff');
+      p(4, 28, 52, 10, '#2f3a4a'); for (let i = 0; i < 8; i++) { p(8 + i * 6, 31, 1, 4, '#d5dbe8'); p(7 + i * 6, 29, 3, 2, ['#c8322b', '#e8b13c', '#4d8f6a', '#58a9d8'][i % 4]); } p(2, 40, 56, 9, '#6e3f28'); p(2, 40, 56, 1, '#d98a4a'); for (let i = 0; i < 5; i++) { p(8 + i * 10, 37, 3, 3, '#ffb84d'); p(8 + i * 10, 36, 3, 1, '#fff'); }
+      for (let i = 0; i < 2; i++) { const x = 66 + i * 30; p(x, 42, 22, 2, '#8a5a3c'); p(x + 3, 44, 2, 5, '#3a2418'); p(x + 17, 44, 2, 5, '#3a2418'); p(x + 5, 39, 3, 3, '#ffb84d'); p(x + 13, 39, 3, 3, '#ffb84d'); p(x + 10, 26, 1, 5, '#222'); p(x + 8, 31, 5, 2, '#ffe08a'); }
+    },
+    dentist(p, w, v) { // the chair, the lamp and a very large tooth
+      p(0, 0, w, 23, ['#d3ecea', '#dbe6f4', '#e4f0dc', '#f0e6ee'][v]); p(0, 20, w, 3, '#8fa7b5'); p(4, 3, 13, 12, '#3f8fb0'); p(6, 5, 9, 5, '#fff'); p(6, 10, 3, 3, '#fff'); p(12, 10, 3, 3, '#fff'); window_(p, 45, 4, 14, 8);
+      p(22, 14, 15, 3, '#58a9d8'); p(35, 8, 4, 7, '#58a9d8'); p(20, 12, 4, 3, '#58a9d8'); p(28, 17, 3, 3, '#8f9ab4'); p(25, 2, 1, 5, '#8f9ab4'); p(25, 6, 5, 1, '#8f9ab4'); p(29, 6, 5, 3, '#ffedb5'); p(46, 15, 14, 5, '#f7f9fb'); p(46, 15, 14, 1, '#b9c3d6'); p(49, 13, 2, 2, '#58a9d8'); p(54, 12, 3, 3, '#d5dbe8');
+    },
+    spa(p, w, v) { // warm wood, a massage table, candles and a hot tub
+      p(0, 0, w, 23, '#e9d8bd'); p(0, 20, w, 3, '#6f5238'); for (let i = 40; i < 74; i += 4) p(i, 2, 2, 18, '#c9a77a'); p(5, 13, 26, 3, '#fff'); p(5, 13, 6, 2, '#d6e8dc'); p(7, 16, 2, 4, '#8a6a4b'); p(27, 16, 2, 4, '#8a6a4b'); p(4, 3, 13, 7, ['#6fa08a', '#d98f8f', '#7fb3c8', '#c9a56a'][v]); p(8, 5, 5, 3, '#f7f4ec');
+      for (let i = 0; i < 4; i++) { p(22 + i * 4, 8, 2, 3, '#f7f4ec'); p(22 + i * 4, 6, 1, 2, '#ffb84d'); } p(21, 11, 16, 1, '#8a6a4b'); p(44, 5, 26, 8, '#d6e8dc'); letters(p, 'AHH', 51, 6, '#5a8f78');
+      p(77, 13, 32, 7, '#8a5a3c'); p(79, 12, 28, 3, '#58bccb'); for (let i = 0; i < 6; i++) p(81 + i * 4, 11 + i % 2, 2, 1, '#e6fbff'); for (let i = 0; i < 3; i++) p(84 + i * 7, 5 + i % 2 * 2, 1, 4, '#fff'); p(104, 5, 2, 7, '#4d8f4a'); p(101, 4, 8, 3, '#6fae5a');
+    },
+    foodhall(p, w) { // four counters under one roof, and shared tables
+      p(0, 0, w, 23, '#2f3547'); p(0, 20, w, 3, '#8c7a60'); [['TACOS', '#d9772e'], ['NOODLE', '#c8322b'], ['BBQ', '#7a3b2a'], ['SALAD', '#3f8f4f']].forEach(([name, a], i) => { const x = 3 + i * 47; p(x, 1, 44, 7, a); letters(p, name, x + 22 - (textWidth(name) >> 1), 2, '#fff'); p(x, 8, 44, 6, '#1a1c28'); p(x + 3, 9, 9, 3, '#ffcf7a'); p(x + 15, 9, 6, 3, '#e6edf5'); p(x + 24, 9, 9, 3, '#ffcf7a'); p(x + 36, 9, 5, 4, '#aeb8c2'); });
+      for (let i = 0; i < 6; i++) { const x = 5 + i * 31; p(x, 15, 23, 2, '#c9955c'); p(x + 3, 17, 1, 3, '#443'); p(x + 19, 17, 1, 3, '#443'); p(x + 5, 13, 4, 2, ['#fff', '#d8344a', '#f2c62e'][i % 3]); p(x + 14, 13, 4, 2, ['#6fae3a', '#fff', '#d9772e'][i % 3]); }
+    },
+    finedining(p, w, v) { // white linen, candles and the whole city outside
+      p(0, 0, w, 23, '#3a1f33'); p(0, 20, w, 3, '#c9a56a'); window_(p, 5, 3, 84, 12); for (const i of [25, 46, 67]) p(i, 3, 1, 12, '#c9a56a'); p(0, 1, 5, 19, '#7a2438'); p(89, 1, 5, 19, '#7a2438');
+      for (let i = 0; i < 3; i++) { const x = 11 + i * 27; p(x, 14, 17, 6, '#fffaf0'); p(x, 14, 17, 1, '#fff'); p(x + 8, 10, 1, 4, '#f7f4ec'); p(x + 8, 9, 1, 1, '#ffb84d'); p(x + 3, 12, 3, 2, '#8d1f2d'); p(x + 12, 12, 3, 2, '#d5dbe8'); }
+      p(98, 3, 26, 17, '#4a2c1c'); for (let r = 0; r < 4; r++) for (let i = 0; i < 6; i++) p(100 + i * 4, 5 + r * 4, 2, 2, ['#8d1f2d', '#3f6b3f', '#c9a23c'][(i + r + v) % 3]); p(46, 0, 1, 2, '#c9a56a'); p(41, 2, 11, 1, '#ffedb5');
+    },
+    ballroom(p, w, v) { // chandeliers over a parquet floor, a band and a very tall cake
+      const a = ['#7a2438', '#24466b', '#4a3f6b', '#2f5b4c'][v]; p(0, 0, w, 49, '#f0e2cc'); p(0, 49, w, 3, '#8a5a3c'); for (let i = 0; i < w; i += 32) { p(i, 2, 5, 47, '#d9c39a'); p(i, 2, 5, 2, '#c9a56a'); }
+      for (const x of [14, 78, 142]) { window_(p, x, 8, 18, 24); p(x - 4, 5, 5, 34, a); p(x + 17, 5, 5, 34, a); p(x - 4, 5, 26, 3, a); } for (const x of [54, 118]) { p(x, 0, 1, 7, '#c9a56a'); p(x - 9, 9, 19, 2, '#f5cf6e'); p(x - 5, 6, 11, 2, '#f5cf6e'); for (let i = 0; i < 6; i++) p(x - 9 + i * 4 - (i > 3 ? 1 : 0), 7 - i % 2, 1, 3, '#fff6cf'); for (let i = 0; i < 5; i++) p(x - 8 + i * 4, 11, 1, 3, '#dff3fa'); }
+      p(3, 43, 40, 6, '#6e3f28'); p(3, 43, 40, 1, '#d98a4a'); p(8, 34, 12, 8, '#1a1b26'); p(6, 37, 15, 2, '#1a1b26'); p(28, 36, 8, 7, '#d8344a'); p(29, 37, 6, 5, '#f7f4ec'); p(38, 34, 3, 1, '#e8c33c');
+      for (let i = 0; i < 2; i++) { const x = 130 + i * 26; p(x, 41, 18, 8, '#fff'); p(x, 41, 18, 1, a); p(x + 7, 36, 3, 5, '#d8344a'); p(x + 5, 35, 7, 2, '#6fae5a'); } p(104, 43, 14, 6, '#fff'); p(106, 38, 10, 5, '#fbe9ee'); p(108, 34, 6, 4, '#fff'); p(110, 31, 2, 3, '#d8344a'); for (let i = 50; i < 100; i += 6) p(i, 47, 3, 2, '#c98f5a');
+    },
+    club(p, w, v) { // dark panels, leather chairs, a fire and somebody's portrait
+      p(0, 0, w, 23, '#3f2a22'); p(0, 20, w, 3, '#7a2438'); for (let i = 3; i < w; i += 20) p(i, 2, 16, 15, '#4f362b'); p(6, 3, 26, 14, '#5b3a28'); for (let r = 0; r < 3; r++) for (let i = 0; i < 8; i++) p(7 + i * 3, 4 + r * 4 + (i + r) % 2, 2, 3, ['#8d1f2d', '#2f5b4c', '#c9a23c', '#24466b'][(i + r * 3 + v) % 4]);
+      p(70, 9, 22, 11, '#b9a48c'); p(74, 12, 14, 8, '#1c1412'); p(77, 15, 8, 5, '#ff8a2a'); p(79, 16, 4, 3, '#ffd34d'); p(68, 8, 26, 1, '#e6d8c2'); p(75, 1, 12, 7, '#c9a56a'); p(76, 2, 10, 5, '#24466b'); p(80, 3, 3, 3, '#e9c3a0');
+      for (const x of [42, 100]) { p(x, 11, 4, 9, '#7a3326'); p(x + 3, 14, 11, 5, '#94402f'); p(x + 13, 12, 3, 8, '#7a3326'); } p(120, 12, 32, 8, '#5b3423'); p(120, 12, 32, 1, '#c9a56a'); for (let i = 0; i < 6; i++) p(123 + i * 5, 5 + i % 2, 2, 5, ['#c9a23c', '#4d8f3a', '#a83c2e'][i % 3]); p(121, 10, 30, 1, '#c9a56a'); p(62, 13, 1, 7, '#c9a56a'); p(60, 10, 5, 3, '#ffe7a3');
+    },
     mall(p, w, v) { // two floors around an open atrium
       p(0, 0, w, 49, '#f1dfcf'); p(0, 49, w, 3, '#b8705a'); p(62, 0, 68, 49, '#d6ecec'); for (let i = 62; i < 130; i += 17) p(i, 8, 2, 41, '#f7f3ea');
       const store = (x, y, a, b, name) => { p(x, y, 27, 20, '#efe6d8'); p(x, y, 27, 6, a); letters(p, name, x + 14 - (textWidth(name) >> 1), y + 1, '#fff'); p(x + 2, y + 8, 14, 10, '#2b2f48'); for (let i = 0; i < 3; i++) { p(x + 3 + i * 4, y + 11 + i % 2, 3, 6, b[i]); } p(x + 18, y + 8, 7, 12, '#4b5270'); p(x + 23, y + 13, 1, 2, '#ffe08a'); };

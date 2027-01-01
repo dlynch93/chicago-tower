@@ -54,6 +54,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .meter{height:7px;background:#0b1422;border-radius:4px;overflow:hidden;margin:3px 0 8px}
 .meter i{display:block;height:100%;background:var(--blue)}
 .sub{font-weight:600;margin:10px 0 2px}
+.need{width:100%;text-align:left;padding:5px 8px;margin:3px 0;align-items:center}.need span:first-child{color:inherit}.gold{color:#ffc53d!important}#hint [data-need]{margin-top:7px;padding:6px 12px;background:#ffc53d;font-weight:600}
 #info p,#goal p{margin:0 0 8px;font-size:14px;color:var(--soft)}
 #info .warnbox{color:#0b1422;background:var(--warn);border-radius:4px;padding:7px 9px;font-weight:500}
 .acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}

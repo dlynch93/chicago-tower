@@ -124,13 +124,19 @@ test('a station nobody can reach does nothing', () => { var g = rich('sears'); g
 test('digging down does not raise the star goals', () => { var g = fresh('sears'); is(g.goal().pop, Math.ceil(CT.RULES.stars[2].pop * 2424 / 100)); });
 
 /* ---------- Easter eggs ---------- */
-var watch = (seed, years, opt) => { var g = fresh('sears', Object.assign({ seed: seed, events: true }, opt)), seen = { heli: 0, dog: 0 }; g.build('shop', 0, 1); for (var i = 0; i < years * 48; i++) { g.s.cash = 1e6; g.week(); g.news.splice(0).forEach(n => { if (n.egg) seen[n.egg]++; }); } return seen; };
-test('helicopters about once a year, the hot dog far more rarely', () => {
-  var h = 0, d = 0; for (var s = 1; s <= 20; s++) { var w = watch(s, 40); h += w.heli; d += w.dog; ok(w.dog >= 4 && w.dog <= 11, 'dog ' + w.dog); } h /= 800; d /= 800; ok(h > 0.8 && h < 1.2, 'heli a year ' + h); ok(d > 0.1 && d < 0.25, 'dog a year ' + d);
+/* Watches a tower for some years. climb says at which month it reaches each star, as a player would. */
+var watch = (seed, years, climb) => { var g = fresh('sears', { seed: seed, events: true }), seen = { heli: [], dog: [] }; g.build('shop', 0, 1); for (var i = 0; i < years * 48; i++) { g.s.cash = 1e6; (climb || []).forEach(c => { if (g.s.month >= c[0]) g.s.stars = Math.max(g.s.stars, c[1]); }); g.week(); g.news.splice(0).forEach(n => { if (n.egg) seen[n.egg].push(g.s.month + g.s.week / 4); }); } return seen; }, CLIMB = [[20, 2], [45, 3], [65, 4], [85, 5]];
+test('helicopters about once a year', () => { var h = 0; for (var s = 1; s <= 20; s++) h += watch(s, 40, CLIMB).heli.length; h /= 800; ok(h > 0.75 && h < 1.2, 'heli a year ' + h); });
+test('the hot dog comes twice in a normal game, however fast it is played', () => {
+  for (var s = 1; s <= 20; s++) [[[20, 2], [30, 3], [38, 4], [46, 5]], CLIMB, [[60, 2], [110, 3], [150, 4], [200, 5]]].forEach(c => { var d = watch(s, c[3][0] / 12 + 3, c).dog; is(d.length, 2, 'seed ' + s + ' stars at ' + c.map(q => q[0]) + ' dogs at ' + d); ok(d[1] - d[0] >= 17.5, 'too close ' + d); });
 });
-test('no hot dog in the first three years', () => { for (var s = 1; s <= 40; s++) is(watch(s, 3).dog, 0); });
+test('no hot dog before three stars, and hardly ever after the second', () => { for (var s = 1; s <= 10; s++) { is(watch(s, 20).dog.length, 0); ok(watch(s, 50, CLIMB).dog.length <= 4); } });
+test('surprises never trip over each other', () => { for (var s = 1; s <= 10; s++) { var w = watch(s, 60, CLIMB), all = w.heli.concat(w.dog).sort((a, b) => a - b); for (var i = 1; i < all.length; i++) ok(all[i] - all[i - 1] >= 1, all[i - 1] + ' and ' + all[i]); } });
+test('a save from before the hot dog followed the stars keeps its luck', () => {
+  var g = fresh('sears', { events: true }); g.s.month = 100; g.s.stars = 5; g.s.eggs = { rng: 5, heli: 500, dog: 401 }; var h = G.load(g.save()); ok(h); is(h.s.eggs.heli, 500); h.build('shop', 0, 1); var n = 0; for (var i = 0; i < 480; i++) { h.s.cash = 1e6; h.week(); h.news.splice(0).forEach(x => { if (x.egg === 'dog') n++; }); } ok(n <= 1, 'dogs after loading ' + n);
+});
 test('the hot dog boosts shops for a month and only rattles rooms', () => {
-  var g = fresh('sears', { events: true }); g.s.cash = 1e7; g.build('shop', 0, 1); g.build('office', 6, 1); g.s.eggs.dog = 0; var n = g.s.units.length; g.week(); is(g.news.filter(x => x.egg === 'dog').length, 1); ok(g.effect('shop') >= 1.25); is(g.s.units.length, n); ok(g.s.units.every(u => u.cond >= 28)); ok(G.load(g.save()), 'save still loads');
+  var g = fresh('sears', { events: true }); g.s.cash = 1e7; g.build('shop', 0, 1); g.build('office', 6, 1); g.s.eggs.dog = 0; g.s.eggs.dogs = 0; var n = g.s.units.length; g.week(); is(g.news.filter(x => x.egg === 'dog').length, 1); ok(g.effect('shop') >= 1.25); is(g.s.units.length, n); ok(g.s.units.every(u => u.cond >= 28)); ok(G.load(g.save()), 'save still loads');
 });
 test('saves from before the update still load and play', () => {
   var g = fresh('tribune', { events: true }); g.build('office', 0, 1); months(g, 3); var s = JSON.parse(g.save()); delete s.eggs; var h = G.load(JSON.stringify(s)); ok(h); ok(h.s.eggs.heli > 0); months(h, 30); is(h.s.month, g.s.month + 30); s.eggs = { heli: 'x' }; ok(G.load(JSON.stringify(s)));

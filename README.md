@@ -38,9 +38,10 @@ All costs, rents, loans, star goals and events are in `js/data.js`. Building pri
 
 ```bash
 /System/Library/Frameworks/JavaScriptCore.framework/Versions/Current/Helpers/jsc tests/sim.test.js
+/System/Library/Frameworks/JavaScriptCore.framework/Versions/Current/Helpers/jsc tests/units.test.js
 /System/Library/Frameworks/JavaScriptCore.framework/Versions/Current/Helpers/jsc tests/balance.js
 ```
 
 ## Easter eggs
 
-A helicopter buzzes the tower about once a year of game time. Far more rarely, starting in year 4 at the earliest, a giant hot dog attacks. To see either one right away, type `chopper` or `ketchup` while playing. The timing is `EGGS` in `js/data.js`; the drawing is in `js/eggs.js`.
+A helicopter buzzes the tower about once a year of game time. A giant hot dog attacks about twice a game: some time after the third star, and again after the fifth. To see either one right away, type `chopper` or `ketchup` while playing. The timing is `EGGS` in `js/data.js`; the drawing is in `js/eggs.js`.

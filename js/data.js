@@ -43,11 +43,22 @@
     penthouse:   { name: 'Penthouse', group: 'Homes', kind: 'homes', w: 7, cost: price(0.3765), rent: 17000, upkeep: 3200, pop: 3, star: 4, top: 0.8, tip: 'Top fifth of the tower only.' },
     office:      { name: 'Office', group: 'Work', kind: 'office', w: 4, cost: price(0.0729), rent: 4600, upkeep: 1100, pop: 6, star: 1, tip: 'Good rent, but office workers fill elevators.' },
     corporate:   { name: 'Corporate suite', group: 'Work', kind: 'office', w: 8, cost: price(0.1941), rent: 12600, upkeep: 2700, pop: 14, star: 3, tip: 'One big tenant. Rents high floors for a premium.' },
-    hotdog:      { name: 'Hot dog stand', group: 'Shops', kind: 'shop', w: 2, below: true, cost: price(0.0329), take: 3600, upkeep: 700, pop: 1, need: 40, noise: 1, star: 1, tip: 'No ketchup. Best near the street or a sky lobby.' },
+    hotdog:      { name: 'Hot dog stand', group: 'Shops', kind: 'shop', w: 2, below: true, food: true, cost: price(0.0329), take: 3600, upkeep: 700, pop: 1, need: 40, noise: 1, star: 1, tip: 'No ketchup. Best near the street or a sky lobby.' },
     shop:        { name: 'Shop', group: 'Shops', kind: 'shop', w: 4, below: true, cost: price(0.0765), take: 7800, upkeep: 1600, pop: 2, need: 75, noise: 1, star: 1, tip: 'Earns from foot traffic. Homes nearby like having one.' },
-    restaurant:  { name: 'Deep-dish restaurant', group: 'Shops', kind: 'shop', w: 6, below: true, cost: price(0.1529), take: 16500, upkeep: 3600, pop: 5, need: 110, noise: 2, star: 2, tip: 'Offices and hotel guests like one nearby.' },
+    restaurant:  { name: 'Deep-dish restaurant', group: 'Shops', kind: 'shop', w: 6, below: true, food: true, cost: price(0.1529), take: 16500, upkeep: 3600, pop: 5, need: 110, noise: 2, star: 2, tip: 'Offices and hotel guests like one nearby.' },
     blues:       { name: 'Blues club', group: 'Shops', kind: 'shop', w: 7, below: true, cost: price(0.2235), take: 25000, upkeep: 5200, pop: 6, need: 140, noise: 4, star: 3, tip: 'Big takings, very loud. Keep it away from homes.' },
-    mall:        { name: 'Indoor mall', group: 'Shops', kind: 'shop', w: 12, h: 2, below: true, cost: price(0.42), take: 47000, upkeep: 10000, pop: 14, need: 170, noise: 2, star: 3, draw: 20, tip: 'Two floors, with escalators inside. Brings a crowd to other shops within 3 floors.' },
+    mall:        { name: 'Indoor mall', group: 'Shops', kind: 'shop', w: 12, h: 2, below: true, food: true, cost: price(0.42), take: 47000, upkeep: 10000, pop: 14, need: 170, noise: 2, star: 3, draw: 20, tip: 'Two floors, with escalators inside. Brings a crowd to other shops within 3 floors.' },
+    // Units with serves live on the people of the floors around them, not on passers-by. quiet: noise costs them business.
+    cleaner:     { name: 'Dry cleaner', group: 'Shops', kind: 'shop', w: 3, below: true, cost: price(0.0565), take: 4900, upkeep: 1200, pop: 1, need: 130, serves: ['office', 'homes'], range: 18, star: 1, tip: 'Lives on office workers and residents within 18 floors, not on passers-by.' },
+    grocer:      { name: 'Corner grocer', group: 'Shops', kind: 'shop', w: 5, below: true, cost: price(0.0965), take: 8600, upkeep: 2000, pop: 2, need: 60, serves: ['homes'], range: 15, star: 1, tip: 'Lives on residents within 15 floors. The first thing they miss when it isn’t there.' },
+    boutique:    { name: 'Boutique', group: 'Shops', kind: 'shop', w: 4, below: true, cost: price(0.0918), take: 10500, upkeep: 2200, pop: 2, need: 120, company: true, star: 2, tip: 'Does best among different kinds of shops. Other boutiques nearby hurt it.' },
+    brewery:     { name: 'Brewery', group: 'Shops', kind: 'shop', w: 8, h: 2, below: true, cost: price(0.2824), take: 28000, upkeep: 6500, pop: 6, need: 150, noise: 4, cellar: 1.25, food: true, star: 2, tip: 'Two loud floors of tanks and taps. Earns a quarter more below the street, where the beer keeps cool.' },
+    dentist:     { name: 'Dentist', group: 'Shops', kind: 'shop', w: 4, cost: price(0.1059), take: 8000, upkeep: 1700, pop: 2, need: 170, serves: ['homes', 'office'], range: 23, quiet: true, star: 2, tip: 'Treats residents and office workers within 23 floors. Noise next door drives patients away.' },
+    spa:         { name: 'Day spa', group: 'Shops', kind: 'shop', w: 7, below: true, cost: price(0.2294), take: 21000, upkeep: 5000, pop: 3, need: 70, serves: ['hotel', 'homes'], range: 23, quiet: true, star: 3, tip: 'For hotel guests and residents within 23 floors. Needs peace and quiet.' },
+    foodhall:    { name: 'Food hall', group: 'Shops', kind: 'shop', w: 12, below: true, cost: price(0.2647), take: 26000, upkeep: 6500, pop: 8, need: 220, noise: 2, serves: ['office'], range: 10, food: true, star: 3, tip: 'Feeds office workers within 10 floors. Pays only in the middle of a lot of offices.' },
+    finedining:  { name: 'Fine dining', group: 'Shops', kind: 'shop', w: 8, cost: price(0.4471), take: 44000, upkeep: 9500, pop: 6, view: true, quiet: true, food: true, star: 4, top: 0.6, limit: 1, tip: 'One per tower, high up. Diners pay for the view, and won’t stand for noise or slow elevators.' },
+    ballroom:    { name: 'Ballroom', group: 'Visitors', kind: 'shop', w: 12, h: 2, below: true, cost: price(0.4824), take: 42000, upkeep: 10500, pop: 4, crowd: 60, need: 60, serves: ['hotel'], range: 20, base: 0.4, fills: 1.2, noise: 3, star: 4, tip: 'Weddings and conferences. Fills hotel rooms within 20 floors, and the elevators too.' },
+    club:        { name: 'Private club', group: 'Visitors', kind: 'shop', w: 10, cost: price(0.7529), take: 60000, upkeep: 13000, pop: 5, need: 300, serves: ['office'], range: 200, cheer: 5, star: 5, top: 0.5, limit: 1, tip: 'One per tower, in the upper half. Every company in the building pays dues, and is proud to belong.' },
     hotel:       { name: 'Hotel room', group: 'Visitors', kind: 'hotel', w: 3, cost: price(0.0682), take: 5400, upkeep: 1100, pop: 2, star: 2, tip: 'Busy in summer, quiet in winter.' },
     observatory: { name: 'Observation deck', group: 'Visitors', kind: 'deck', w: 10, cost: price(1), take: 62000, upkeep: 12000, pop: 40, star: 4, top: 0.88, limit: 1, tip: 'Tickets to the view. Near the top, one per tower. Express elevators stop here.' },
     pool:        { name: 'Pool', group: 'Services', kind: 'service', w: 8, below: true, cost: price(0.2471), upkeep: 3800, pop: 0, star: 2, range: 12, tip: 'Homes and hotel rooms within 12 floors love it.' },
@@ -70,8 +81,12 @@
     lateMonths: 2, foreclosureMonths: 6,
     saleRefund: 0.25, renovate: 0.3, wearCovered: 0.25, wearBare: 1.6,
     // pop is people per 100 cells; mood is the average needed. A star also needs a profitable month.
-    stars: [null, null, { pop: 7, mood: 50 }, { pop: 20, mood: 54 }, { pop: 38, mood: 57 }, { pop: 55, mood: 60 }],
+    stars: [null, null, { pop: 7, mood: 50 }, { pop: 20, mood: 54 }, { pop: 38, mood: 57 }, { pop: 55, mood: 62 }],
     marketByStar: [0, 0.3, 0.48, 0.68, 0.86, 1],
+    // What each kind of tenant expects within reach, and from how many stars. Having it pleases them a little; missing it costs more.
+    wants: { homes: [['grocer', 2], ['cleaner', 3], ['dentist', 4]], office: [['food', 2], ['cleaner', 3], ['dentist', 4]], hotel: [['food', 3], ['spa', 4]] },
+    wantNames: { grocer: 'Grocer', cleaner: 'Dry cleaner', dentist: 'Dentist', food: 'Food', spa: 'Spa' }, met: 3, missed: 8, foodReach: 10,
+    notice: 0.25, noticeUnits: 6, warnAt: 0.6, // bring a need up once this share of tenants (and this many) have it; warn of the next star's needs at this share of its people
   };
 
   // month is 0 = January.
@@ -89,8 +104,9 @@
     // rare events are never drawn by chance; the game schedules them itself
     { id: 'bigdog', rare: true, len: 1, title: 'Giant hot dog attack', text: 'Somebody in the tower put ketchup on a hot dog, and a very large one took it personally. A few rooms got rattled, but crowds came to look.', shop: 1.25 },
   ];
-  // Surprises, in months: [soonest, latest] until the next one.
-  const EGGS = { heli: [8, 16], dog: [48, 96], firstDog: [36, 72] };
+  // Surprises, in months: [soonest, latest] until the next one. The hot dog follows the tower's progress instead of the clock,
+  // so he turns up about twice a game at any speed: some time after the third star, again after the fifth, then hardly ever.
+  const EGGS = { heli: [8, 16], dogStars: [3, 5], dog: [[4, 16], [2, 8]], dogGap: 18, lateDog: [300, 420] };
   const floorName = f => f > 0 ? String(f) : 'B' + (1 - f);
   const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
