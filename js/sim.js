@@ -293,11 +293,13 @@
       if (this.near.gym[f]) add('Gym nearby', k === 'office' ? 4 : 6);
       if (k === 'homes' && this.near.shop[f]) add('Shop nearby', 5);
       if (k !== 'homes' && this.near.food[f]) add('Food nearby', 7);
-      for (const [what, star] of R.wants[k]) { const has = this.has(what, f), name = R.wantNames[what]; if (!has && this.s.stars >= star) add(`No ${name.toLowerCase()} nearby`, -R.missed); else if (has && what !== 'food') add(`${name} nearby`, R.met); }
       if (k === 'office' && this.cover.club) add('Private club', UNITS.club.cheer);
       if (this.cta) add('Train downstairs', k === 'office' ? 8 : 5);
       if (this.pedway) add('Pedway', k === 'homes' ? 2 : 4);
       add('View', 6 * f / this.T.floors);
+      for (const [what] of R.wants[k]) if (what !== 'food' && this.has(what, f)) add(`${R.wantNames[what]} nearby`, R.met);
+      let room = Math.max(0, base + why.reduce((a, x) => a + x[1], 0) - R.least); // what missing services can still take off
+      for (const [what, star] of R.wants[k]) if (this.s.stars >= star && !this.has(what, f)) { const v = Math.min(room, R.missed); room -= v; add(`No ${R.wantNames[what].toLowerCase()} nearby`, -v); }
       return { target: clamp(base + why.reduce((a, x) => a + x[1], 0), 0, 100), why, base };
     }
     traffic(u) {

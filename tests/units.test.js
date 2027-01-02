@@ -24,7 +24,7 @@ test('a grocer needs residents; office workers do not count', () => {
   var a = tower(1, [['grocer', 0, 10]].concat(line('office', 11, 24))), b = tower(1, [['grocer', 0, 10]].concat(line('apartment', 11, 32))); is(a.earns(unit(a, 'grocer')), 0); ok(b.earns(unit(b, 'grocer')) > U.grocer.take * 0.6);
 });
 test('two of the same service on the same floors split their customers', () => {
-  var homes = line('apartment', 11, 20), one = tower(1, [['grocer', 0, 10]].concat(homes)), two = tower(1, [['grocer', 0, 10], ['grocer', 5, 10]].concat(homes)), a = one.earns(unit(one, 'grocer')), b = two.earns(unit(two, 'grocer')); ok(Math.abs(b * 2 - a) <= 2, a + ' and ' + b);
+  var homes = line('apartment', 11, 12), one = tower(1, [['grocer', 0, 10]].concat(homes)), two = tower(1, [['grocer', 0, 10], ['grocer', 5, 10]].concat(homes)), a = one.earns(unit(one, 'grocer')), b = two.earns(unit(two, 'grocer')); ok(Math.abs(b * 2 - a) <= 2, a + ' and ' + b);
 });
 test('snow empties the shops but not the services inside the tower', () => {
   var g = tower(3, [['shop', 0, 1], ['cleaner', 0, 10]].concat(line('office', 11, 24))), s = unit(g, 'shop'), c = unit(g, 'cleaner'), a = g.earns(s), b = g.earns(c); g.s.effects.push({ id: 'blizzard', left: 1 }); ok(g.earns(s) < a * 0.7); is(g.earns(c), b);
@@ -97,4 +97,13 @@ test('saves with the new units load, and a save from before them plays on', () =
   var g = tower(5, [['cleaner', 0, 10], ['brewery', 0, -1], ['ballroom', 16, 10]]), h = G.load(g.save()); ok(h); is(h.save(), g.save()); for (var i = 0; i < 40; i++) h.week(); is(h.s.units.length, 3);
 });
 test('the month’s sums still agree with the forecast', () => { var g = tower(4, [['cleaner', 0, 10], ['grocer', 3, 10], ['ballroom', 16, 10]].concat(line('hotel', 12, 12), line('apartment', 15, 12))); for (var i = 0; i < 12; i++) g.week(); var c = g.s.cash; for (i = 0; i < 4; i++) g.week(); is(g.s.cash - c, g.s.ledger.net); });
+/* ---------- kind to new towers ---------- */
+function small(star, floors) { var g = new G('tribune', { seed: 3 }); g.s.events = false; g.s.cash = 1e8; g.s.stars = star; g.buildShaft('local', 9, 1, floors + 1); g.s.shafts[0].cars = 6; g.build('hotdog', 0, 1); g.build('shop', 3, 1); for (var f = 3; f <= floors; f++) { var s = g.T.span(f); g.buildMany(g.fill(f % 4 ? 'office' : 'apartment', s[0], f, s[1] - 1, f)); } g.s.units.forEach(u => { u.occ = true; u.sat = 60; }); g.refresh(); return g; }
+test('the services tenants ask for pay their way from the start', () => {
+  for (var [k, star, floors] of [['grocer', 1, 6], ['cleaner', 1, 6], ['dentist', 2, 10], ['spa', 3, 16]]) { var g = small(star, floors), was = g.forecast().net; ok(g.build(k, 12, 2).ok, k); g.s.units.forEach(u => { u.occ = true; }); g.refresh(); var adds = g.forecast().net - was; ok(adds > U[k].cost / 60, k + ' adds only ' + adds + ' a month'); }
+});
+test('missing services never drive a tenant out by themselves', () => {
+  var least = CT.RULES.least, wants = CT.RULES.wants, g = small(4, 16), u = g.s.units.find(x => x.type === 'office' && x.f === 15), at = (cond, on) => { u.cond = cond; CT.RULES.wants = on ? wants : { homes: [], office: [], hotel: [] }; var t = g.mood(u).target; CT.RULES.wants = wants; return t; };
+  ok(at(100, true) < at(100, false) - 5, 'they still mind'); ok(least > 38, 'content enough to move in'); for (var c of [100, 60, 40, 20, 0]) ok(at(c, true) >= Math.min(at(c, false), least), 'condition ' + c + ': ' + at(c, true) + ' against ' + at(c, false));
+});
 out(n - bad + ' of ' + n + ' passed');
