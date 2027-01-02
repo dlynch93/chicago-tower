@@ -16,6 +16,7 @@ test('towers start empty with their own outline', () => {
 test('units cannot overlap or leave the outline', () => {
   var g = fresh(); ok(g.build('office', 2, 6).ok); ok(!g.build('office', 5, 6).ok); ok(!g.build('office', 16, 6).ok); ok(g.build('office', 6, 6).ok);
 });
+test('the home screen carries the website’s name at the bottom', () => { var h = readFile('index.html'), at = h.indexOf('<a href="https://www.thenewchicagoan.com/" target="_blank" rel="noopener">A New Chicagoan Game</a>'); ok(at > h.indexOf('id="homeTools"') && at < h.indexOf('</section>')); });
 test('building charges the listed price; undo gives it back', () => {
   var g = fresh(), c = g.s.cash; g.buildMany([['office', 2, 6], ['office', 6, 6]]); is(g.s.cash, c - 124000);
   ok(g.undo()); is(g.s.cash, c); is(g.s.units.length, 0); ok(!g.undo());
